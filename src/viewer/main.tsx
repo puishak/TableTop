@@ -7,6 +7,8 @@ import '../app/app.css';
 import './viewer.css';
 import { provider } from '../app/services';
 import { FileViewer } from '../components/viewers/FileViewer';
+import { StandaloneLightbox } from './StandaloneLightbox';
+import { categoryOf } from '../media/types';
 import { ViewerHeader } from '../components/viewers/ViewerHeader';
 import { basename } from '../lib/paths';
 import { loadSettings, settings } from '../state/settings';
@@ -65,6 +67,14 @@ function ViewerPage() {
       </main>
     );
   }
+  const cat = categoryOf(basename(loc.path));
+  if (state.kind === 'ready' && (cat === 'image' || cat === 'video')) {
+    return (
+      <main class="viewer-page" data-testid="viewer-root">
+        <StandaloneLightbox loc={loc} />
+      </main>
+    );
+  }
   return (
     <main class="viewer-page" data-testid="viewer-root">
       <ViewerHeader loc={loc} />
@@ -93,3 +103,7 @@ function ViewerPage() {
 
 const el = document.getElementById('viewer');
 if (el) render(<ViewerPage />, el);
+
+if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
+  void import('./devHooks').then((m) => m.installViewerDevHooks());
+}

@@ -5,11 +5,12 @@ Working memory for the M1–M7 run. Conventions are in [CLAUDE.md](../CLAUDE.md)
 ## Status
 - M0: done (`8186273`).
 - M1 (browsing and providers): done (`11b8116`).
-- M2 (open and view): done. Gate green; see the M2 report.
-- **M3 (lightbox): next.**
+- M2 (open and view): done (`5ab978a`).
+- M3 (lightbox): done. Gate green; see the M3 report.
+- **M4 (Markdown and text editing): next.**
 
 ## Next action
-Start M3: re-read CLAUDE.md, this file, plan.md §M3 and spec §7.3. First file: `src/media/sequence.ts` (images and videos in the current sort and filter; unit-test it), then `src/components/Lightbox/`. In-app double-click on an image or video should then open the lightbox instead of the viewer overlay; keep the `image-view`/`video-view` test ids so the M2 specs keep working.
+Start M4: re-read CLAUDE.md, this file, plan.md §M4 and spec §8 and F-2. Install `markdown-it`, `markdown-it-task-lists`, `markdown-it-anchor`, `codemirror`, `@codemirror/lang-markdown` (DOMPurify is already in). First file: `src/markdown/md.ts`. Plug in with `setRenderer('markdown' | 'text', …)` from `src/components/viewers/FileViewer.tsx`; the viewer overlay already supports close guards (`addCloseGuard`) for unsaved changes. Sanitization unit tests need a DOM: decide jsdom (dev dep) versus testing in the browser.
 
 ## Decision log
 - 2026-12-20: **The demo root is in E2E builds.** E2E runs against the built extension, but the spec wants dev-only code dropped from production. So the seeder is gated by `import.meta.env.DEV || import.meta.env.MODE === 'e2e'`. `test:e2e` builds with `vite build --mode e2e`, while `build` and `zip` stay production. A post-build check fails if a production `dist/` contains the seeder marker. Also logged in spec §15 (pending review).
@@ -27,6 +28,10 @@ Start M3: re-read CLAUDE.md, this file, plan.md §M3 and spec §7.3. First file:
 - 2026-12-21: **viewer.html asks for `read` permission** (it may be opened without a gesture) and offers Reconnect if that is refused.
 - 2026-12-21: **Seeded videos are VP9 in WebM and MP4.** VP8 recording produced empty files in this Chromium. `media/broken.mp4` (junk bytes) always exercises the codec-error path. Recording uses `captureStream(0)` with `requestFrame()`.
 - 2026-12-21: **"Save a copy…" is a provider-side helper** (`src/providers/saveCopy.ts`) that streams the file into the picked handle; it was added in M2 for the unsupported-type panel and the codec error (F-12 proper is M5).
+- 2026-12-21: **The lightbox owns the keyboard while open** (a document-level capture listener, registered in a layout effect). The exceptions are other dialogs, menus or text fields above it. A focused `<video>` torn down on navigation would otherwise leave focus on `<body>`, and a double-click's mousedown can focus the list underneath.
+- 2026-12-21: **`UrlWindow.retain()` runs before loading**, and a load that completes after its item left the ±2 window is revoked at once. Without that, rapid navigation briefly held 8 URLs.
+- 2026-12-21: **viewer.html (M-10) orders the folder by name (natural, ascending)**, because the opener's sort isn't passed in the URL (the spec defines only `root` and `path`). Navigation rewrites `path` with `replaceState`, so a reload stays on the current item.
+- 2026-12-21: **Lightbox shortcuts beyond the spec:** on-screen Previous/Next, Info, Fullscreen and Open in new tab buttons. Frame step (`,`/`.`) is 1/30 s.
 
 ## Known issues
 (none yet)
@@ -80,6 +85,25 @@ Done before this run; see commit `8186273`.
 - **Dev-server check:** opened a highlighted .ts file and a PDF; no console errors.
 - **Deviations:** none beyond the decision log.
 
+### M3: lightbox
+| Criterion | Result | Proof |
+|---|---|---|
+| M-1 Open at the item | PASS | `m3.lightbox` "M-1…M-3" |
+| M-2 Sequence = images and videos in the current sort and filter, "n / N" | PASS | same test (filter "img2", mixed webm; the order flips with the reversed sort); unit `sequence.test.ts` |
+| M-3 ← → / buttons, Home/End, no wrap by default | PASS | same test; wrap logic unit-tested (`stepIndex`) |
+| M-4 Video autoplay, leaving pauses and frees it, Space, Shift+←/→ ±5 s, `,`/`.` | PASS | `m3.lightbox` "M-4…" (frame step is implemented but not asserted) |
+| M-5 Fit, Z/double-click 100%, wheel zoom, drag pan, R rotate | PASS | `m3.lightbox` "M-5…" |
+| M-6 Preload prev/next images with `img.decode()`; videos not preloaded | PASS | `m3.lightbox` "M-6/M-7…" (2 URLs live at item 1: the current one and the next) |
+| M-7 Revoke URLs beyond ±2; bounded memory | PASS | `m3.lightbox` "M-6/M-7…" (at most 5 over a 52-item walk, 0 after close); unit `UrlWindow` 1000-item walk |
+| M-9 I, F, Ctrl+Enter, Esc returns focus | PASS | `m3.lightbox` "M-9…" |
+| M-9 Delete → trash, F2 rename | DEFERRED to M5 | standing decision 2 |
+| M-10 Same in viewer.html | PASS | `m3.lightbox` "M-10…" (survives a reload) |
+
+- **Tests:** unit 155 (10 files); contract on OPFS 108; E2E 25 (M0 2, M1 9, M2 8, M3 6).
+- **Bundle:** app.html initial JS 27.0 KB gzipped.
+- **Dev-server check:** opened the lightbox, navigated, zoomed and rotated; no console errors.
+- **Deviations:** none beyond the decision log. Swipe navigation (optional) is not done. The M2 specs now expect images and videos in the lightbox (M-1), and media opened in a new tab show the lightbox name.
+
 ## Manual checks for the user
 - [ ] B-1: "Add folder" opens the real directory picker; the granted root persists across a browser restart.
 - [ ] B-2: after a restart, a root shows a lock; Reconnect restores access; with "Allow on every visit" there is no prompt next time.
@@ -87,4 +111,6 @@ Done before this run; see commit `8186273`.
 - [ ] PDF: open a PDF in the in-app viewer and in a new tab; Chrome's PDF viewer renders it.
 - [ ] Video: an H.264 .mp4 plays in Google Chrome; an HEVC phone video shows the codec message (unless there is a hardware decoder).
 - [ ] "Save a copy…" from the unsupported-file panel saves the file through the system dialog.
+- [ ] Lightbox on a real photo folder (1000+ items): ← → stay smooth, and memory in Chrome's task manager stays flat while you walk through it.
+- [ ] Fullscreen (F) in the lightbox, and Esc leaves fullscreen first.
 - [ ] Browse a real folder with 1k+ files: the first rows appear quickly and scrolling is smooth (mid-range laptop).

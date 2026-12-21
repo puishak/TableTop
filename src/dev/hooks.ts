@@ -4,11 +4,14 @@ import { devProvider } from '../app/services';
 import { loadRoots, roots } from '../state/roots';
 import { navigate } from '../state/history';
 import { SEED_MARKER, seedDemo, type SeedOptions } from './seed';
+import { liveUrlCount } from '../media/urlWindow';
 
 export interface DevHooks {
   marker: string;
   seed(opts?: SeedOptions): Promise<string>;
   lockRoot(rootId: string): Promise<void>;
+  /** Live lightbox object URLs (M-7). */
+  liveObjectUrls(): number;
 }
 
 declare global {
@@ -26,6 +29,7 @@ export function installDevHooks(): void {
       await navigate({ rootId: info.id, path: '' });
       return info.id;
     },
+    liveObjectUrls: liveUrlCount,
     async lockRoot(rootId) {
       // As after a restart without "Allow on every visit". Not via loadRoots(): Playwright's evaluate()
       // counts as a user gesture, which would grant the permission again at once.

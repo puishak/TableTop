@@ -6,13 +6,15 @@ async function openInApp(page: Page, name: string) {
   // Rows outside the virtual window aren't in the DOM: narrow the list with the filter first.
   if ((await row(page, name).count()) === 0) await page.getByTestId('filter').fill(name);
   await row(page, name).dblclick();
-  await expect(page.getByTestId('viewer-overlay')).toBeVisible();
-  await expect(page.getByTestId('viewer-title')).toHaveText(name);
+  // Since M3, images and videos open in the lightbox; other files in the viewer overlay.
+  const title = page.getByTestId('viewer-title').or(page.getByTestId('lightbox-name'));
+  await expect(title).toHaveText(name);
 }
 
 async function closeViewer(page: Page) {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('viewer-overlay')).toHaveCount(0);
+  await expect(page.getByTestId('lightbox')).toHaveCount(0);
   await expect(page.getByTestId('file-list')).toBeFocused();
 }
 
@@ -197,14 +199,14 @@ test('Shift+Enter opens a new window; middle-click and the context menu open new
   next = context.waitForEvent('page');
   await row(page, 'img3.png').click({ button: 'middle' });
   const tab = await next;
-  await expect(tab.getByTestId('viewer-title')).toHaveText('img3.png');
+  await expect(tab.getByTestId('lightbox-name')).toHaveText('img3.png');
 
   await row(page, 'img4.jpg').click({ button: 'right' });
   await expect(page.getByTestId('context-menu')).toBeVisible();
   next = context.waitForEvent('page');
   await page.getByRole('menuitem', { name: /Open in new tab/ }).click();
   const tab2 = await next;
-  await expect(tab2.getByTestId('viewer-title')).toHaveText('img4.jpg');
+  await expect(tab2.getByTestId('lightbox-name')).toHaveText('img4.jpg');
   await expect(page.getByTestId('context-menu')).toHaveCount(0);
   expect(consoleErrors).toEqual([]);
 });

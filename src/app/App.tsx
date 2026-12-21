@@ -12,6 +12,7 @@ import { installGlobalKeys } from './keys';
 import { provider } from './services';
 import { ViewerOverlay } from '../components/ViewerOverlay';
 import { ContextMenu } from '../components/ContextMenu';
+import { LightboxHost } from '../components/Lightbox/LightboxHost';
 import './menus';
 import type { Loc } from '../providers/types';
 
@@ -109,6 +110,7 @@ export function App() {
       <main class="main">{main}</main>
       <StatusBar />
       <ViewerOverlay />
+      <LightboxHost />
       {overlays.map((o) => o())}
       <ContextMenu />
     </div>
