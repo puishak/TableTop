@@ -362,3 +362,4 @@ Dependency notes: the inline-rename step of F-2 (M4) and Delete/F2 in the lightb
 | 2026-12-20 | F-7: folder-on-folder Replace = merge. |
 | 2026-12-20 | §10.1: OPFS contract run is driven by Playwright. |
 | 2026-12-20 | §12: F-2 inline rename and M-9 Delete/F2 deferred to M5. |
+| 2026-12-21 | §10.2: the dev-only demo root is also compiled into the E2E build (`vite build --mode e2e`, used by `npm run test:e2e`), because E2E runs against the built extension. Production `build`/`zip` still drop it, and a post-build check enforces that. (agent decision, pending review) |

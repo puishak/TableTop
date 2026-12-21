@@ -1,7 +1,7 @@
 // Fails the build if the JS that app.html loads up front exceeds the gzipped budget (§3: 150 KB).
 // "Initial" = <script type=module> entries + <link rel=modulepreload> in dist/app.html, plus their
 // static imports. Dynamic import() chunks are lazy and not counted.
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join, dirname, posix } from 'node:path';
 
@@ -45,5 +45,23 @@ for (const page of ['app.html', 'viewer.html']) {
     `${page}: initial JS ${kb.toFixed(1)} KB gzipped (${files.length} file(s))` +
       (page === 'app.html' ? ` / budget ${BUDGET_KB} KB ${over ? 'FAIL' : 'ok'}` : ''),
   );
+}
+// Dev-only code (the OPFS demo seeder) must not ship in production builds (CLAUDE.md).
+// `npm run build:e2e` passes --allow-dev, because E2E needs the demo root.
+const SEED_MARKER = 'tabletop-demo-seed-v1';
+const allowDev = process.argv.includes('--allow-dev');
+const leaked = readdirSync(join(DIST, 'assets'))
+  .filter((f) => f.endsWith('.js'))
+  .filter((f) => readFileSync(join(DIST, 'assets', f), 'utf8').includes(SEED_MARKER));
+if (allowDev) {
+  console.log(
+    `dev-only seeder: ${leaked.length ? 'present (E2E build)' : 'MISSING from E2E build'}`,
+  );
+  if (!leaked.length) failed = true;
+} else if (leaked.length) {
+  console.log(`dev-only seeder found in production build: ${leaked.join(', ')} FAIL`);
+  failed = true;
+} else {
+  console.log('dev-only seeder: absent (production build) ok');
 }
 if (failed) process.exit(1);

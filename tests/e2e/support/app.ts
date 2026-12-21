@@ -1,0 +1,54 @@
+// Helpers for E2E specs: open the app page and seed the OPFS demo root through the dev/E2E hooks.
+import type { BrowserContext, Page } from '@playwright/test';
+import { expect } from './extension';
+
+export interface SeedOpts {
+  large?: boolean;
+}
+
+export async function openApp(
+  context: BrowserContext,
+  extensionId: string,
+  hash = '',
+): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/app.html${hash}`);
+  await expect(page.getByTestId('app-root')).toBeVisible();
+  await page.waitForFunction(() => !!window.__tabletop);
+  return page;
+}
+
+/** Seeds the demo root (without the 10k folder unless asked) and navigates to it. Returns its root id. */
+export async function seed(page: Page, opts: SeedOpts = {}): Promise<string> {
+  const id = await page.evaluate((o) => window.__tabletop!.seed({ large: o.large ?? false }), opts);
+  await expect(page.getByTestId('file-list')).toBeVisible();
+  await listed(page);
+  return id;
+}
+
+/** Waits until the current folder's listing has finished streaming. */
+export async function listed(page: Page): Promise<void> {
+  await expect(page.locator('[data-testid="file-list"][aria-busy="false"]')).toBeVisible();
+}
+
+/** Names of the rendered rows, in display order (after the listing finished). */
+export async function rowNames(page: Page): Promise<string[]> {
+  await listed(page);
+  return page.locator('.rows [role="row"] .name').allTextContents();
+}
+
+export function row(page: Page, name: string) {
+  return page.locator(`.rows [role="row"]`, {
+    has: page.locator('.name', { hasText: new RegExp(`^${escapeRe(name)}$`) }),
+  });
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export async function openFolder(page: Page, name: string): Promise<void> {
+  await row(page, name).dblclick();
+  await expect(page.locator('.crumb[aria-current="location"]')).toHaveText(name);
+  await listed(page);
+}
