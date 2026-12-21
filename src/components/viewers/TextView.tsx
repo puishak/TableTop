@@ -22,6 +22,29 @@ export function TextNotices({ t, size }: { t: TextLoad; size: number }) {
   );
 }
 
+/** Text with lazy, sanitized syntax highlighting. */
+export function HighlightedText({ text, language }: { text: string; language: string | null }) {
+  const [html, setHtml] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setHtml(null);
+    void highlight(text, language).then((h) => live && setHtml(h));
+    return () => {
+      live = false;
+    };
+  }, [text, language]);
+  return html !== null ? (
+    // Sanitized by DOMPurify in highlight().
+    <pre class="code hljs" data-testid="text-view" data-highlighted="true">
+      <code dangerouslySetInnerHTML={{ __html: html }} />
+    </pre>
+  ) : (
+    <pre class="code" data-testid="text-view">
+      <code>{text}</code>
+    </pre>
+  );
+}
+
 export function TextView({ file, language }: { file: File; language?: string | null }) {
   const [t, setT] = useState<TextLoad | null>(null);
   const [html, setHtml] = useState<string | null>(null);

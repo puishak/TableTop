@@ -11,6 +11,9 @@ import { settings } from '../state/settings';
 import { categoryOf } from '../media/types';
 import { openLightbox } from './Lightbox/LightboxHost';
 import { openInNewTab } from '../app/open';
+import { canLeave, pendingAnchor, setDocNav } from './viewers/nav';
+import { navigate } from '../state/history';
+import './viewers/registerDocs';
 
 export const viewing = signal<Loc | null>(null);
 
@@ -24,21 +27,29 @@ setFileOpener((e) => {
   } else viewing.value = { rootId: c.rootId, path: e.path };
 });
 
-/** Hooks that may veto closing (unsaved changes in M4). Return false to keep the viewer open. */
-const closeGuards: Array<() => Promise<boolean> | boolean> = [];
-export function addCloseGuard(g: () => Promise<boolean> | boolean): () => void {
-  closeGuards.push(g);
-  return () => {
-    const i = closeGuards.indexOf(g);
-    if (i >= 0) closeGuards.splice(i, 1);
-  };
-}
-
-export async function closeViewer(): Promise<void> {
-  for (const g of [...closeGuards]) if (!(await g())) return;
+/** Closes the viewer unless a guard (unsaved changes, MD-6) vetoes it. */
+export async function closeViewer(): Promise<boolean> {
+  if (!(await canLeave())) return false;
   viewing.value = null;
   setTimeout(focusList, 0);
+  return true;
 }
+
+// MD-4: links inside documents.
+setDocNav({
+  openFile: (loc, hash) => {
+    void canLeave().then((ok) => {
+      if (!ok) return;
+      pendingAnchor.value = hash || null;
+      viewing.value = loc;
+    });
+  },
+  openFolder: (loc) => {
+    void closeViewer().then(async (ok) => {
+      if (ok) await navigate(loc);
+    });
+  },
+});
 
 export function ViewerOverlay() {
   const loc = viewing.value;
@@ -58,7 +69,7 @@ export function ViewerOverlay() {
       tabIndex={-1}
       ref={ref}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (e.key === 'Escape' && (!e.defaultPrevented || editorEscape(e.target))) {
           e.preventDefault();
           void closeViewer();
         } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -69,8 +80,19 @@ export function ViewerOverlay() {
     >
       <ViewerHeader loc={loc} onClose={() => void closeViewer()} />
       <div class="viewer-body">
-        <FileViewer loc={loc} />
+        <FileViewer key={`${loc.rootId}:${loc.path}`} loc={loc} />
       </div>
     </div>
   );
+}
+
+/**
+ * CodeMirror marks every Escape as handled, even when nothing (tooltip, panel,
+ * multi-selection) consumed it. Treat such an Escape as ours.
+ */
+function editorEscape(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const ed = target.closest('.cm-editor');
+  if (!ed) return false;
+  return !ed.querySelector('.cm-tooltip, .cm-panel');
 }

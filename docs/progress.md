@@ -6,11 +6,12 @@ Working memory for the M1–M7 run. Conventions are in [CLAUDE.md](../CLAUDE.md)
 - M0: done (`8186273`).
 - M1 (browsing and providers): done (`11b8116`).
 - M2 (open and view): done (`5ab978a`).
-- M3 (lightbox): done. Gate green; see the M3 report.
-- **M4 (Markdown and text editing): next.**
+- M3 (lightbox): done (`732ea86`).
+- M4 (Markdown and text editing): done. Gate green; see the M4 report.
+- **M5 (file operations): next.**
 
 ## Next action
-Start M4: re-read CLAUDE.md, this file, plan.md §M4 and spec §8 and F-2. Install `markdown-it`, `markdown-it-task-lists`, `markdown-it-anchor`, `codemirror`, `@codemirror/lang-markdown` (DOMPurify is already in). First file: `src/markdown/md.ts`. Plug in with `setRenderer('markdown' | 'text', …)` from `src/components/viewers/FileViewer.tsx`; the viewer overlay already supports close guards (`addCloseGuard`) for unsaved changes. Sanitization unit tests need a DOM: decide jsdom (dev dep) versus testing in the browser.
+Start M5: re-read CLAUDE.md, this file, plan.md §M5 and spec §6 (F-1, F-3…F-14) and M-9. First file: `src/ops/queue.ts`, then `copyMove.ts` on top of `provider.copy/move` (the engine is `src/providers/transfer.ts`). Hooks are already in place: `newFileHooks.afterCreate` (F-2 inline rename), `lightboxExtras.onKey` (M-9 Delete/F2), `setStatusOpsSlot` (progress), `addMenuItems` (context menu), `ask()` in `src/components/Dialog.tsx` (conflict and confirm dialogs).
 
 ## Decision log
 - 2026-12-20: **The demo root is in E2E builds.** E2E runs against the built extension, but the spec wants dev-only code dropped from production. So the seeder is gated by `import.meta.env.DEV || import.meta.env.MODE === 'e2e'`. `test:e2e` builds with `vite build --mode e2e`, while `build` and `zip` stay production. A post-build check fails if a production `dist/` contains the seeder marker. Also logged in spec §15 (pending review).
@@ -32,6 +33,16 @@ Start M4: re-read CLAUDE.md, this file, plan.md §M4 and spec §8 and F-2. Insta
 - 2026-12-21: **`UrlWindow.retain()` runs before loading**, and a load that completes after its item left the ±2 window is revoked at once. Without that, rapid navigation briefly held 8 URLs.
 - 2026-12-21: **viewer.html (M-10) orders the folder by name (natural, ascending)**, because the opener's sort isn't passed in the URL (the spec defines only `root` and `path`). Navigation rewrites `path` with `replaceState`, so a reload stays on the current item.
 - 2026-12-21: **Lightbox shortcuts beyond the spec:** on-screen Previous/Next, Info, Fullscreen and Open in new tab buttons. Frame step (`,`/`.`) is 1/30 s.
+
+- 2026-12-21: **jsdom is a dev dependency** (installed under the user's override), only for the DOMPurify unit tests (`// @vitest-environment jsdom`). The other unit tests stay in Node.
+- 2026-12-21: **`@types/markdown-it` is not needed.** markdown-it 15 ships its own types. `markdown-it-task-lists` gets a local `declare module` in `src/types/modules.d.ts`.
+- 2026-12-21: **Text files (.txt, code) use the same document view.** They open in Read (highlighted), and Ctrl+E toggles Read ↔ Edit (Split is Markdown-only). Save, dirty, the leave prompt and the external-change check all apply.
+- 2026-12-21: **DOMPurify keeps heading ids with a `user-content-` prefix** (SANITIZE_NAMED_PROPS) to block DOM clobbering. Anchor links are rewritten to match.
+- 2026-12-21: **Remote images in Markdown are blocked** and shown as a placeholder (no network rule). Remote links open in a new tab with `noopener`.
+- 2026-12-21: **A folder link in a viewer.html Markdown document** navigates that tab to `app.html#/<root>/<folder>`.
+- 2026-12-21: **A shared promise-based `Dialog`** (`ask()`, alertdialog, focus trap, focus set before paint) for Save/Discard/Cancel, the external change and new file. M5 reuses it.
+- 2026-12-21: **Escape inside CodeMirror closes the viewer** unless a CodeMirror tooltip or panel is open. CodeMirror marks every Escape as handled, so `defaultPrevented` alone would trap the user.
+- 2026-12-21: **Reloading the same file keeps the old content on screen** until the new content arrives, so the editor keeps its mode after "Reload".
 
 ## Known issues
 (none yet)
@@ -104,6 +115,28 @@ Done before this run; see commit `8186273`.
 - **Dev-server check:** opened the lightbox, navigated, zoomed and rotated; no console errors.
 - **Deviations:** none beyond the decision log. Swipe navigation (optional) is not done. The M2 specs now expect images and videos in the lightbox (M-1), and media opened in a new tab show the lightbox name.
 
+### M4: Markdown and text editing
+| Criterion | Result | Proof |
+|---|---|---|
+| MD-1 GFM rendering (tables, task lists, strikethrough, autolinks, fenced code highlighted) | PASS | `m4.markdown` "MD-1/MD-9/MD-10…"; unit `markdownRender.test.ts` |
+| MD-2 Read / Edit / Split, Ctrl+E cycles, mode remembered | PASS | `m4.markdown` "MD-2…" |
+| MD-3 Relative images through the provider; missing ones show a placeholder | PASS | `m4.markdown` "MD-3…"; unit `resolve` tests |
+| MD-4 Relative links open in the viewer, Ctrl+click opens a new tab, folder links navigate | PASS | `m4.markdown` "MD-4/MD-5…" |
+| MD-5 Heading anchors and outline | PASS | same test; unit `outline` tests |
+| MD-6 Edit, dirty ●, Ctrl+S, Save/Discard/Cancel on leave, `beforeunload` | PASS | `m4.markdown` "MD-6: edit…", "MD-6: beforeunload…" |
+| MD-7 Changed on disk → Overwrite / Reload / Cancel | PASS | `m4.markdown` "MD-7…" |
+| MD-8 Split scroll sync | PASS | `m4.markdown` "MD-8…" (preview follows within a tolerance) |
+| MD-9 Sanitized (scripts, event handlers, `javascript:` URLs, iframes stripped) | PASS | `m4.markdown` "MD-1/MD-9/MD-10…"; unit `markdownRender.test.ts` (jsdom) |
+| MD-10 Readable styles; front matter hidden | PASS | `m4.markdown` "MD-1/MD-9/MD-10…"; unit `frontmatter` tests |
+| F-2 New text file (Untitled.md, de-duplicated; .txt via the dialog), opens in the editor | PASS | `m4.markdown` "F-2…" |
+| F-2 Inline rename of the new file | DEFERRED to M5 | standing decision 3 (`newFileHooks.afterCreate` is in place) |
+| Plain-text editing | PASS | `m4.markdown` "plain text…" |
+
+- **Tests:** unit 170 (12 files); contract on OPFS 108; E2E 35 (M0 2, M1 9, M2 8, M3 6, M4 10).
+- **Bundle:** app.html initial JS 31.8 KB gzipped. markdown-it, DOMPurify, highlight.js and CodeMirror (209 KB gzipped) are lazy chunks.
+- **Dev-server check:** opened notes/readme.md, Read → Edit → Split; no console errors.
+- **Deviations:** none beyond the decision log. Test-harness fixes: the 10k-folder E2E waits up to 30 s for the listing (it had been at the 5 s default and flaked under load; the §9 budgets are measured in M7). A polled OPFS read in MD-7 tolerates the NotFoundError from the save's file swap.
+
 ## Manual checks for the user
 - [ ] B-1: "Add folder" opens the real directory picker; the granted root persists across a browser restart.
 - [ ] B-2: after a restart, a root shows a lock; Reconnect restores access; with "Allow on every visit" there is no prompt next time.
@@ -113,4 +146,6 @@ Done before this run; see commit `8186273`.
 - [ ] "Save a copy…" from the unsupported-file panel saves the file through the system dialog.
 - [ ] Lightbox on a real photo folder (1000+ items): ← → stay smooth, and memory in Chrome's task manager stays flat while you walk through it.
 - [ ] Fullscreen (F) in the lightbox, and Esc leaves fullscreen first.
+- [ ] Markdown: edit a real .md file, save, and confirm in another editor; edit the file outside Chrome while it is open, then Ctrl+S shows "Changed on disk".
+- [ ] Closing a tab with unsaved edits shows Chrome's "Leave site?" prompt.
 - [ ] Browse a real folder with 1k+ files: the first rows appear quickly and scrolling is smooth (mid-range laptop).

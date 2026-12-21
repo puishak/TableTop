@@ -4,6 +4,7 @@ import { current, refresh, loading } from '../state/location';
 import { settings, updateSettings } from '../state/settings';
 import { Breadcrumb } from './Breadcrumb';
 import { FilterBox } from './FilterBox';
+import { newTextFile } from '../app/newFile';
 
 export function Toolbar() {
   const cur = current.value;
@@ -46,6 +47,16 @@ export function Toolbar() {
         ⟳
       </button>
       <Breadcrumb />
+      <button
+        class="icon-btn"
+        aria-label="New text file"
+        title="New text file (Ctrl+Alt+N)"
+        disabled={!cur}
+        onClick={() => void newTextFile()}
+        data-testid="new-file"
+      >
+        ＋📝
+      </button>
       <FilterBox />
       <button
         class="icon-btn"

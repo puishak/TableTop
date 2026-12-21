@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import type { Loc } from '../../providers/types';
 import { basename } from '../../lib/paths';
 import { openInNewTab, openInNewWindow } from '../../app/open';
+import { docDirty } from './nav';
 
 export function ViewerHeader({
   loc,
@@ -26,6 +27,7 @@ export function ViewerHeader({
         </button>
       )}
       <h1 class="viewer-title" data-testid="viewer-title">
+        {docDirty.value && <span aria-label="Unsaved changes">● </span>}
         {basename(loc.path)}
       </h1>
       {children}

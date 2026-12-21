@@ -13,6 +13,7 @@ import { provider } from './services';
 import { ViewerOverlay } from '../components/ViewerOverlay';
 import { ContextMenu } from '../components/ContextMenu';
 import { LightboxHost } from '../components/Lightbox/LightboxHost';
+import { DialogHost } from '../components/Dialog';
 import './menus';
 import type { Loc } from '../providers/types';
 
@@ -113,6 +114,7 @@ export function App() {
       <LightboxHost />
       {overlays.map((o) => o())}
       <ContextMenu />
+      <DialogHost />
     </div>
   );
 }

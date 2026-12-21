@@ -3,7 +3,8 @@ import type { HLJSApi } from 'highlight.js';
 
 let loading: Promise<HLJSApi> | null = null;
 
-function load(): Promise<HLJSApi> {
+/** highlight.js core with the bundled languages, loaded on first use. */
+export function getHljs(): Promise<HLJSApi> {
   loading ??= (async () => {
     const { default: hljs } = await import('highlight.js/lib/core');
     const langs = await Promise.all([
@@ -82,7 +83,7 @@ export const HIGHLIGHT_LIMIT = 512 * 1024;
  */
 export async function highlight(code: string, language: string | null): Promise<string | null> {
   if (!language || code.length > HIGHLIGHT_LIMIT) return null;
-  const hljs = await load();
+  const hljs = await getHljs();
   if (!hljs.getLanguage(language)) return null;
   const { sanitize } = await import('../markdown/sanitize');
   // highlight.js escapes the source; DOMPurify still gates the markup (all rendered HTML does).

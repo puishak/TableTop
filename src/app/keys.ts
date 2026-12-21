@@ -4,6 +4,7 @@ import { refresh } from '../state/location';
 import { settings, updateSettings } from '../state/settings';
 import { focusFilter } from '../components/FilterBox';
 import { editBreadcrumb } from '../components/Breadcrumb';
+import { newTextFile } from './newFile';
 
 export type KeyHandler = (e: KeyboardEvent) => boolean;
 const extra: KeyHandler[] = [];
@@ -31,6 +32,8 @@ export function installGlobalKeys(): () => void {
     const text = inTextField(e.target);
     let handled = true;
     if (e.key === 'F5' && !ctrl) void refresh();
+    else if (ctrl && e.altKey && e.code === 'KeyN')
+      void newTextFile(); // F-2 (AltGr+N on some layouts)
     else if (ctrl && !e.altKey && (e.key === 'h' || e.key === 'H'))
       updateSettings({ showHidden: !settings.value.showHidden });
     else if (ctrl && !e.altKey && (e.key === 'f' || e.key === 'F')) focusFilter();

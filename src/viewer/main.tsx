@@ -9,6 +9,12 @@ import { provider } from '../app/services';
 import { FileViewer } from '../components/viewers/FileViewer';
 import { StandaloneLightbox } from './StandaloneLightbox';
 import { categoryOf } from '../media/types';
+import { DialogHost } from '../components/Dialog';
+import { canLeave, docDirty, pendingAnchor, setDocNav } from '../components/viewers/nav';
+import { viewerUrl } from '../app/open';
+import { extensionUrl } from '../lib/chromeApi';
+import { locToHash } from '../state/route';
+import '../components/viewers/registerDocs';
 import { ViewerHeader } from '../components/viewers/ViewerHeader';
 import { basename } from '../lib/paths';
 import { loadSettings, settings } from '../state/settings';
@@ -28,11 +34,37 @@ export function parseViewerParams(search: string): Loc | null {
 }
 
 function ViewerPage() {
-  const loc = parseViewerParams(location.search);
+  const [loc, setLoc] = useState(() => parseViewerParams(location.search));
   const [state, setState] = useState<State>({ kind: 'checking' });
 
+  // MD-4 inside viewer.html: Markdown links open in this tab; folders open the explorer.
   useEffect(() => {
-    void loadSettings().then(() => {
+    setDocNav({
+      openFile: (next, hash) =>
+        void canLeave().then((ok) => {
+          if (!ok) return;
+          pendingAnchor.value = hash || null;
+          history.pushState(null, '', viewerUrl(next));
+          setLoc(next);
+        }),
+      openFolder: (folder) =>
+        void canLeave().then((ok) => {
+          if (ok) location.href = extensionUrl(`app.html${locToHash(folder)}`);
+        }),
+    });
+    const onPop = () => setLoc(parseViewerParams(location.search));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Title with the dirty marker (MD-6).
+  const dirty = docDirty.value;
+  useEffect(() => {
+    if (loc) document.title = `${dirty ? '● ' : ''}${basename(loc.path)} – TableTop`;
+  }, [loc?.path, dirty]);
+
+  useEffect(() => {
+    const settingsLoaded = loadSettings().then(() => {
       const t = settings.value.theme;
       if (t !== 'system') document.documentElement.dataset.theme = t;
     });
@@ -40,8 +72,8 @@ function ViewerPage() {
       setState({ kind: 'error', message: 'Nothing to show: the link is missing a file.' });
       return;
     }
-    document.title = `${basename(loc.path)} – TableTop`;
     void (async () => {
+      await settingsLoaded; // the remembered Markdown mode (MD-2) must be known before rendering
       const root = (await provider.listRoots()).find((r) => r.id === loc.rootId);
       if (!root) {
         setState({
@@ -95,8 +127,9 @@ function ViewerPage() {
             </button>
           </div>
         )}
-        {state.kind === 'ready' && <FileViewer loc={loc} autoPlay />}
+        {state.kind === 'ready' && <FileViewer key={loc.path} loc={loc} autoPlay />}
       </div>
+      <DialogHost />
     </main>
   );
 }

@@ -27,8 +27,10 @@ export async function seed(page: Page, opts: SeedOpts = {}): Promise<string> {
 }
 
 /** Waits until the current folder's listing has finished streaming. */
-export async function listed(page: Page): Promise<void> {
-  await expect(page.locator('[data-testid="file-list"][aria-busy="false"]')).toBeVisible();
+export async function listed(page: Page, timeout?: number): Promise<void> {
+  await expect(page.locator('[data-testid="file-list"][aria-busy="false"]')).toBeVisible({
+    timeout,
+  });
 }
 
 /** Names of the rendered rows, in display order (after the listing finished). */
@@ -47,10 +49,10 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export async function openFolder(page: Page, name: string): Promise<void> {
+export async function openFolder(page: Page, name: string, timeout?: number): Promise<void> {
   await row(page, name).dblclick();
   await expect(page.locator('.crumb[aria-current="location"]')).toHaveText(name);
-  await listed(page);
+  await listed(page, timeout);
 }
 
 /** Navigates to a folder through the editable breadcrumb (Ctrl+L). */
@@ -87,4 +89,24 @@ export async function writeOpfs(
     },
     { path, content },
   );
+}
+
+/** Reads a file straight from the OPFS demo folder. */
+export async function readOpfs(page: Page, path: string): Promise<string> {
+  return page.evaluate(async (path) => {
+    let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo');
+    const segs = path.split('/');
+    const name = segs.pop()!;
+    for (const s of segs) dir = await dir.getDirectoryHandle(s);
+    return (await (await dir.getFileHandle(name)).getFile()).text();
+  }, path);
+}
+
+/** Types into the CodeMirror editor at the end of the document. */
+export async function typeInEditor(page: Page, text: string): Promise<void> {
+  const content = page.locator('.cm-content');
+  await expect(content).toBeVisible();
+  await content.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(text);
 }

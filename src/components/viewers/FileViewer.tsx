@@ -1,5 +1,5 @@
 // Renders one file by category (spec §7.2). Shared by the in-app viewer overlay and viewer.html.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { Entry, Loc } from '../../providers/types';
 import { provider } from '../../app/services';
@@ -26,9 +26,14 @@ export function setRenderer(cat: Category, r: Renderer): void {
 export function useLoadedFile(loc: Loc, key = 0): { loaded: Loaded | null; error: string | null } {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const lastLoc = useRef('');
   useEffect(() => {
     let live = true;
-    setLoaded(null);
+    const id = `${loc.rootId}\u0000${loc.path}`;
+    // A reload of the same file keeps the old content on screen (and the viewer's
+    // mode) until the new content arrives.
+    if (lastLoc.current !== id) setLoaded(null);
+    lastLoc.current = id;
     setError(null);
     Promise.all([provider.stat(loc.rootId, loc.path), provider.readFile(loc.rootId, loc.path)])
       .then(([entry, file]) => live && setLoaded({ entry, file }))
@@ -56,7 +61,7 @@ export function FileViewer({ loc, autoPlay = false }: { loc: Loc; autoPlay?: boo
   if (!loaded) return <div class="viewer-message">Loading…</div>;
   const { file, entry } = loaded;
   const cat: Category = asText ? 'text' : categoryOf(entry.name);
-  const custom = overrides[cat];
+  const custom = asText ? undefined : overrides[cat]; // "Open as text" on a binary stays read-only
   if (custom) return <>{custom({ loaded, loc, reload: () => setKey((k) => k + 1) })}</>;
   switch (cat) {
     case 'image':

@@ -261,7 +261,8 @@ test('10k-entry folder lists fully and scrolls (B-12)', async ({
   test.setTimeout(180_000);
   const page = await openApp(context, extensionId);
   await seed(page, { large: true });
-  await openFolder(page, 'big');
+  // The 10k listing has its own 30 s allowance (the §9 timing budgets are measured in M7).
+  await openFolder(page, 'big', 30_000);
   await expect(page.getByTestId('item-count')).toHaveText('10000 items', { timeout: 30_000 });
   // Only a window of rows is in the DOM.
   expect(await page.locator('.rows [role="row"]').count()).toBeLessThan(120);
