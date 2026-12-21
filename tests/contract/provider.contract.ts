@@ -177,6 +177,50 @@ export function defineProviderContract(t: ContractApi, makeEnv: () => Promise<Co
       expect(code).toBe('Aborted');
       expect(n).toBe(1);
     });
+    // §9.1: optional fast first paint. Names come first; metadata arrives through onDetail before the
+    // iteration ends. The result after details matches list().
+    it('listProgressive (if offered) ends with the same entries and metadata as list()', async () => {
+      if (!p.listProgressive) return;
+      await seedTree(A);
+      await p.writeFile(A, 'dir/c.txt', 'abc');
+      const full: Entry[] = [];
+      for await (const e of p.list(A, 'dir')) full.push(e);
+      const got = new Map<string, Entry>();
+      let ended = false;
+      for await (const e of p.listProgressive(A, 'dir', undefined, (path, d) => {
+        expect(ended).toBe(false);
+        if (d) got.set(path, d);
+        else got.delete(path);
+      })) {
+        expect(e.path).toBe(`dir/${e.name}`);
+        if (!got.has(e.path)) got.set(e.path, e);
+      }
+      ended = true;
+      const key = (e: Entry) => `${e.path}|${e.kind}|${e.size ?? ''}|${e.lastModified ?? ''}`;
+      expect([...got.values()].map(key).sort()).toEqual(full.map(key).sort());
+      expect(got.get('dir/c.txt')!.size).toBe(3);
+    });
+    it('listProgressive (if offered) throws NotFound and stops when aborted', async () => {
+      if (!p.listProgressive) return;
+      const lp = p.listProgressive.bind(p);
+      expect(
+        await errCode(async () => {
+          for await (const _ of lp(A, 'nope', undefined, () => {})) void _;
+        }),
+      ).toBe('NotFound');
+      for (let i = 0; i < 20; i++) await p.writeFile(A, `f${i}.txt`, '');
+      const ac = new AbortController();
+      let n = 0;
+      const code = await errCode(async () => {
+        for await (const _ of lp(A, '', ac.signal, () => {})) {
+          void _;
+          n++;
+          ac.abort();
+        }
+      });
+      expect(code).toBe('Aborted');
+      expect(n).toBe(1);
+    });
   });
 
   describe('read and write', () => {

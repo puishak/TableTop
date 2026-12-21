@@ -58,6 +58,7 @@ interface FileSystemProvider {
   removeRoot(rootId: string): Promise<void>;
   ensurePermission(rootId: string, mode: 'read'|'readwrite'): Promise<boolean>;
   list(rootId: string, dirPath: string, signal?: AbortSignal): AsyncIterable<Entry>;
+  listProgressive?(rootId: string, dirPath: string, signal: AbortSignal | undefined, onDetail: (path: string, entry: Entry | null) => void): AsyncIterable<Entry>; // optional: names first, metadata via onDetail before it ends (§9.1)
   stat(rootId: string, path: string): Promise<Entry>;
   readFile(rootId: string, path: string): Promise<File>;
   writeFile(rootId: string, path: string, data: Blob | string, opts?: { overwrite?: boolean }): Promise<void>;
@@ -363,3 +364,5 @@ Dependency notes: the inline-rename step of F-2 (M4) and Delete/F2 in the lightb
 | 2026-12-20 | §10.1: OPFS contract run is driven by Playwright. |
 | 2026-12-20 | §12: F-2 inline rename and M-9 Delete/F2 deferred to M5. |
 | 2026-12-21 | §10.2: the dev-only demo root is also compiled into the E2E build (`vite build --mode e2e`, used by `npm run test:e2e`), because E2E runs against the built extension. Production `build`/`zip` still drop it, and a post-build check enforces that. (agent decision, pending review) |
+| 2026-12-21 | §2.3: added optional `listProgressive(rootId, dirPath, signal, onDetail)` to `FileSystemProvider`. It yields entries as soon as names are known and reports size/lastModified through `onDetail` before ending, so the first rows paint before Chromium has finished iterating a large folder. `list()` is unchanged. (agent decision, pending review) |
+| 2026-12-21 | §9.1: "10k entries fully listed ≤ 2 s" is not met on OPFS in Chromium (directory iteration alone takes ~3 s); first rows of a 10k folder appear in ~60 ms. Kept as an asserted, expected-to-fail test. (agent decision, pending review) |

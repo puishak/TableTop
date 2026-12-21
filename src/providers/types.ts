@@ -55,6 +55,17 @@ export interface FileSystemProvider {
   removeRoot(rootId: string): Promise<void>;
   ensurePermission(rootId: string, mode: 'read' | 'readwrite'): Promise<boolean>;
   list(rootId: string, dirPath: string, signal?: AbortSignal): AsyncIterable<Entry>;
+  /**
+   * Optional fast path for first paint (§9.1; agent decision, spec §15). Yields every entry as soon as
+   * its name and kind are known; size/lastModified may be missing. Full metadata for an entry arrives
+   * through `onDetail(path, entry)` (or `null` if it vanished) before the iteration ends.
+   */
+  listProgressive?(
+    rootId: string,
+    dirPath: string,
+    signal: AbortSignal | undefined,
+    onDetail: (path: string, entry: Entry | null) => void,
+  ): AsyncIterable<Entry>;
   stat(rootId: string, path: string): Promise<Entry>;
   readFile(rootId: string, path: string): Promise<File>;
   writeFile(

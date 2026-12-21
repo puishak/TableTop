@@ -26,7 +26,8 @@ interface FileSystemObserverLike {
 }
 type FileSystemObserverCtor = new (cb: () => void) => FileSystemObserverLike;
 
-const LIST_BATCH = 64;
+/** getFile() calls in flight while listing (metadata for size and modified time). */
+const LIST_CONCURRENCY = 128;
 
 export interface FsAccessOptions {
   store?: RootStore;
@@ -196,31 +197,156 @@ export class FsAccessProvider implements FileSystemProvider {
 
   async *list(rootId: string, dirPath: string, signal?: AbortSignal): AsyncIterable<Entry> {
     const dir = await this.dirHandle(rootId, dirPath);
-    let batch: FileSystemHandle[] = [];
-    const flush = async (): Promise<Entry[]> => {
-      const out = await Promise.all(batch.map((h) => this.entryFor(h, join(dirPath, h.name))));
-      batch = [];
-      return out.filter((e): e is Entry => e !== null);
+    // Pipeline (§9.1): the directory iterator keeps running while file metadata (getFile) resolves in
+    // parallel, up to LIST_CONCURRENCY at a time. Entries come out in completion order; the UI sorts.
+    const ready: Entry[] = [];
+    const pending = new Set<Promise<void>>();
+    let done = false;
+    let stopped = false; // the consumer left early (navigated away): stop iterating
+    let failure: unknown = null;
+    let wake: (() => void) | null = null;
+    const notify = () => {
+      const w = wake;
+      wake = null;
+      w?.();
     };
-    try {
-      for await (const h of dir.values()) {
-        if (signal?.aborted) throw new FsError('Aborted', dirPath);
-        // Chrome's temporary file for a write in progress ("<name>.crswap"): not user data.
-        if (h.kind === 'file' && h.name.endsWith(SWAP_SUFFIX)) continue;
-        batch.push(h);
-        if (batch.length >= LIST_BATCH) {
-          for (const e of await flush()) {
-            if (signal?.aborted) throw new FsError('Aborted', dirPath);
-            yield e;
+    const producer = (async () => {
+      try {
+        for await (const h of dir.values()) {
+          if (signal?.aborted || stopped) break;
+          // Chrome's temporary file for a write in progress ("<name>.crswap"): not user data.
+          if (h.kind === 'file' && h.name.endsWith(SWAP_SUFFIX)) continue;
+          if (h.kind === 'directory') {
+            ready.push({ name: h.name, path: join(dirPath, h.name), kind: 'directory' });
+            notify();
+            continue;
           }
+          const p: Promise<void> = this.entryFor(h, join(dirPath, h.name)).then(
+            (e) => {
+              if (e) ready.push(e);
+              pending.delete(p);
+              notify();
+            },
+            (e: unknown) => {
+              failure ??= e;
+              pending.delete(p);
+              notify();
+            },
+          );
+          pending.add(p);
+          if (pending.size >= LIST_CONCURRENCY) await Promise.race(pending);
         }
+        await Promise.all(pending);
+      } catch (e) {
+        failure ??= e;
+      } finally {
+        done = true;
+        notify();
       }
-      for (const e of await flush()) {
+    })();
+    try {
+      for (;;) {
         if (signal?.aborted) throw new FsError('Aborted', dirPath);
-        yield e;
+        if (failure) throw failure;
+        if (ready.length) {
+          for (const e of ready.splice(0)) yield e;
+          continue;
+        }
+        if (done) break;
+        await new Promise<void>((r) => (wake = r));
       }
+      if (failure) throw failure;
     } catch (e) {
       throw toFsError(e, dirPath);
+    } finally {
+      stopped = true;
+      await producer.catch(() => {});
+    }
+  }
+
+  async *listProgressive(
+    rootId: string,
+    dirPath: string,
+    signal: AbortSignal | undefined,
+    onDetail: (path: string, entry: Entry | null) => void,
+  ): AsyncIterable<Entry> {
+    const dir = await this.dirHandle(rootId, dirPath);
+    // Chromium answers getFile() only after the directory iteration has (mostly) run, so waiting for
+    // metadata before yielding delays first paint by the whole iteration (~3 s for 10k entries).
+    // Names are yielded at once; metadata resolves from a queue the iterator never waits on.
+    const ready: Entry[] = [];
+    const queue: FileSystemFileHandle[] = [];
+    let head = 0;
+    let active = 0;
+    let iterDone = false;
+    let stopped = false;
+    let failure: unknown = null;
+    let wake: (() => void) | null = null;
+    const notify = () => {
+      const w = wake;
+      wake = null;
+      w?.();
+    };
+    const pump = () => {
+      while (active < LIST_CONCURRENCY && head < queue.length && !stopped) {
+        const h = queue[head]!;
+        queue[head++] = undefined as unknown as FileSystemFileHandle; // let it be collected
+        const path = join(dirPath, h.name);
+        active++;
+        this.entryFor(h, path)
+          .then((e) => {
+            if (!stopped && !signal?.aborted) onDetail(path, e);
+          })
+          .catch((e: unknown) => {
+            failure ??= e;
+          })
+          .finally(() => {
+            active--;
+            pump();
+            notify();
+          });
+      }
+    };
+    const producer = (async () => {
+      try {
+        for await (const h of dir.values()) {
+          if (signal?.aborted || stopped) break;
+          if (h.kind === 'file' && h.name.endsWith(SWAP_SUFFIX)) continue;
+          const path = join(dirPath, h.name);
+          if (h.kind === 'directory') ready.push({ name: h.name, path, kind: 'directory' });
+          else {
+            ready.push({ name: h.name, path, kind: 'file' });
+            queue.push(h as FileSystemFileHandle);
+            pump();
+          }
+          notify();
+        }
+      } catch (e) {
+        failure ??= e;
+      } finally {
+        iterDone = true;
+        notify();
+      }
+    })();
+    signal?.addEventListener('abort', notify, { once: true });
+    try {
+      for (;;) {
+        if (signal?.aborted) throw new FsError('Aborted', dirPath);
+        if (failure) throw failure;
+        if (ready.length) {
+          for (const e of ready.splice(0)) yield e;
+          continue;
+        }
+        if (iterDone && head >= queue.length && active === 0) break;
+        await new Promise<void>((r) => (wake = r));
+      }
+      if (failure) throw failure;
+    } catch (e) {
+      throw toFsError(e, dirPath);
+    } finally {
+      stopped = true;
+      signal?.removeEventListener('abort', notify);
+      await producer.catch(() => {});
     }
   }
 

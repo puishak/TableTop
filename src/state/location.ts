@@ -58,25 +58,47 @@ export async function load(loc: Loc): Promise<void> {
   for (const l of listeners) l(loc, isRefresh);
 
   const buf: Entry[] = [];
-  let last = performance.now();
+  const at = new Map<string, number>(); // path → index in buf (progressive listings)
+  let dirty = false;
   let painted = isRefresh; // a refresh keeps the old rows until the new list is complete
+  let gone = false; // some entry vanished between listing and stat
+  const settled = () => (gone ? buf.filter((e) => e.path) : buf.slice());
+  const flush = () => {
+    if (!dirty || ac.signal.aborted) return;
+    entries.value = settled();
+    painted = true;
+    dirty = false;
+  };
+  // §9.1: with a progressive provider, names paint first and sizes/dates fill in as they resolve.
+  const onDetail = (path: string, e: Entry | null) => {
+    const i = at.get(path);
+    if (i === undefined) return;
+    if (e) buf[i] = e;
+    else {
+      buf[i] = { ...buf[i]!, name: '', path: '' }; // vanished: dropped by settled()
+      gone = true;
+    }
+    dirty = true;
+  };
+  const timer = isRefresh ? null : setInterval(flush, FLUSH_MS);
   try {
-    for await (const e of provider.list(loc.rootId, loc.path, ac.signal)) {
+    const stream = provider.listProgressive
+      ? provider.listProgressive(loc.rootId, loc.path, ac.signal, onDetail)
+      : provider.list(loc.rootId, loc.path, ac.signal);
+    for await (const e of stream) {
+      at.set(e.path, buf.length);
       buf.push(e);
-      const now = performance.now();
-      if ((!painted && buf.length >= FIRST_PAINT_AFTER) || (!isRefresh && now - last > FLUSH_MS)) {
-        entries.value = buf.slice();
-        painted = true;
-        last = now;
-      }
+      dirty = true;
+      if (!painted && buf.length >= FIRST_PAINT_AFTER) flush();
     }
     if (ac.signal.aborted) return;
-    entries.value = buf;
+    entries.value = gone ? buf.filter((e) => e.path) : buf;
   } catch (e) {
     if (ac.signal.aborted || isFsError(e, 'Aborted')) return;
     entries.value = [];
     listError.value = e instanceof Error ? e.message : String(e);
   } finally {
+    if (timer) clearInterval(timer);
     if (controller === ac) loading.value = false;
   }
 }

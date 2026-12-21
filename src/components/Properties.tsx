@@ -26,7 +26,20 @@ export function PropertiesHost() {
   ) : null;
 }
 
-function PropertiesDialog({ rootId, entry }: { rootId: string; entry: Entry }) {
+function PropertiesDialog({ rootId, entry: listed }: { rootId: string; entry: Entry }) {
+  // A file picked while its folder is still listing may not have its size and date yet: stat it.
+  const [entry, setEntry] = useState(listed);
+  useEffect(() => {
+    if (listed.kind !== 'file' || listed.lastModified !== undefined) return;
+    let live = true;
+    provider.stat(rootId, listed.path).then(
+      (e) => live && setEntry(e),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [rootId, listed]);
   const [totals, setTotals] = useState<SizeTotals | null>(null);
   const [state, setState] = useState<'idle' | 'running' | 'done' | 'cancelled' | 'error'>('idle');
   const [error, setError] = useState('');

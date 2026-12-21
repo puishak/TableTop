@@ -9,11 +9,11 @@ Working memory for the M1–M7 run. Conventions are in [CLAUDE.md](../CLAUDE.md)
 - M3 (lightbox): done (`732ea86`).
 - M4 (Markdown and text editing): done (`2efaa59`).
 - M5 (file operations): done (`dd12256`).
-- M6 (polish): done. Gate green; see the M6 report.
-- **M7 (hardening): next.**
+- M6 (polish): done (`d2822fb`).
+- M7 (hardening): done (the commit "M7: hardening…", after `d2822fb`).
 
 ## Next action
-Start M7: re-read CLAUDE.md, this file, plan.md §M7 and spec §9, §10.2. Drafts in the scratchpad: `m7.perf.spec.ts` and `m7.a11y.spec.ts` (`$TEMP/claude/s/081519165814/scratchpad`); copy them to tests/e2e and run. If the 10k listing misses 2 s, profile `FsAccessProvider.list` (`entryFor` calls getFile() per entry) before calling it a platform limit. Then: README with the §9.4 notes, verify `npm run zip`, final report.
+All milestones done. Remaining: the user's review of the §15 rows marked "agent decision, pending review" and the Manual checks below.
 
 ## Decision log
 - 2026-12-20: **The demo root is in E2E builds.** E2E runs against the built extension, but the spec wants dev-only code dropped from production. So the seeder is gated by `import.meta.env.DEV || import.meta.env.MODE === 'e2e'`. `test:e2e` builds with `vite build --mode e2e`, while `build` and `zip` stay production. A post-build check fails if a production `dist/` contains the seeder marker. Also logged in spec §15 (pending review).
@@ -71,9 +71,13 @@ Start M7: re-read CLAUDE.md, this file, plan.md §M7 and spec §9, §10.2. Draft
 - 2026-12-21: **The viewer owns Esc even when focus is outside it.** Focus can still be on the list behind it while it mounts, or on `<body>` after a control is removed. Unless a dialog is open, Esc closes the viewer. Its focus and Esc listener are set up in layout effects, before the browser can deliver a key press; under parallel load, a post-paint `useEffect` let Esc reach the list first (F-2 failed 4 of 8 runs; now 12 of 12 pass).
 
 - 2026-12-21: **The seeder checks each recorded clip's real duration** and re-records (up to 4 tries) if it is under 80% of the target. Under CPU load MediaRecorder dropped frames and produced a 0.47 s clip, which failed M-4's seek check. This touches dev/E2E fixture code only.
+- 2026-12-21: **Listings paint names first (optional `listProgressive` on the provider).** Profiling showed Chromium answers `getFile()` only after the directory iteration has run: the first handle of a 10k folder arrives at 45 ms, the first `getFile()` at 3.2 s. Waiting for sizes before showing rows made first paint equal to the whole iteration (1k: 310 ms, over the 300 ms budget; 10k: 2.9 s). The new optional method yields name/kind at once and reports metadata through a callback before it ends; `location.ts` uses it when present and flushes every 150 ms. `list()` is unchanged and still returns full metadata (contract). Contract cases added; `MemoryProvider` doesn't need it. Spec §15 row (pending review).
+- 2026-12-21: **`list()` resolves file metadata in parallel** (up to 128 `getFile()` calls in flight) while the iterator runs, instead of in batches of 64 after it.
+- 2026-12-21: **The 10k "fully listed ≤ 2 s" budget is a separate test marked expected-to-fail** (`test.fail`), not removed or loosened. It still measures and asserts ≤ 2 s, and turns red as "unexpectedly passed" if Chromium gets fast enough, so the marker can be dropped. See Known issues.
+- 2026-12-21: **Perf numbers come from Playwright's headless Chromium on OPFS**, measured in the E2E build: sidebar via a MutationObserver from navigation start, first rows and full listing via hash navigation, long tasks via a `longtask` PerformanceObserver while scrolling the 10k list for 2 s. Real-folder, mid-range-laptop numbers stay MANUAL-ONLY.
 
 ## Known issues
-(none yet)
+- **§9.1 "10k entries fully listed ≤ 2 s" fails on OPFS (platform limit).** Evidence (Playwright Chromium, OPFS, this machine): iterating `big/`'s 10,000 handles alone takes 2.8–3.2 s with no `getFile()` at all; `getFile()` calls don't resolve until the iteration has run (first at 3.2 s). Full listing with metadata: 6.9–7.2 s. Tried: batched getFile (3.6 s after iteration), all-parallel (3.9 s), a pipelined iterator (no gain, getFile queues behind the iterator). What we did instead: names paint at once (10k first rows 61 ms) and the UI stays responsive (no long task while scrolling). Test: `m7.perf` "§9.1: 10k folder fully listed ≤ 2 s", marked `test.fail` so it flags when the platform improves. Real disks may differ; listed under Manual checks.
 
 ## Milestone reports
 ### M0
@@ -212,6 +216,27 @@ Done before this run; see commit `8186273`.
   - The seeder re-records clips that come out short under load (M-4 flaked).
   - The trash view re-lists when the queue drains.
 
+### M7: hardening
+| Criterion | Result | Proof |
+|---|---|---|
+| §9.1 App open to an interactive sidebar ≤ 500 ms | PASS | `m7.perf` "§9.1: app to sidebar…": 69–125 ms |
+| §9.1 First rows of a 1k folder ≤ 300 ms | PASS | same test: 41–56 ms (was 310 ms before `listProgressive`) |
+| §9.1 10k folder fully listed ≤ 2 s | FAIL (platform) | `m7.perf` "§9.1: 10k folder fully listed ≤ 2 s", `test.fail`: 6.7–7.2 s; Chromium's OPFS iteration alone takes ~3 s (Known issues). First rows of 10k: 60 ms |
+| §9.1 No long task > 100 ms while scrolling | PASS | same perf test: longest task 0 ms over 2 s of scrolling the 10k list |
+| §9.1 Budgets on a mid-range laptop with real folders | MANUAL-ONLY | Manual checks |
+| §9.3 Keyboard-only use of the main flows | PASS | `m7.a11y` "§9.3: the main flows work with the keyboard only" (Tab to list, open folder, Markdown edit, context menu, rename, lightbox, help focus trap; focus returns each time) |
+| §9.3 Roles, accessible names, focus rings | PASS | `m7.a11y` "§9.3: every control has an accessible name…" |
+| §9.3 prefers-reduced-motion | PASS | `m7.a11y` "§9.3: prefers-reduced-motion turns animations off" |
+| §10.2 scenarios: navigate and breadcrumb; sort and filter; lightbox ← → in sort order; MD edit → save → reload; rename; copy/paste with conflict dialog; delete → undo; trash → restore; viewer.html survives reload | PASS | `m1.browse` (B-4/B-8, B-5, B-6); `m3.lightbox` "M-1…M-3"; `m4.markdown` "MD-6…"; `m5.fileops` "F-3…", "F-4/F-7…", "F-8/F-9/F-10…"; `m2.view` "Ctrl+Enter opens viewer.html…"; `m3.lightbox` "M-10…" |
+| README with §9.4 platform notes | PASS | README.md "Platform notes" |
+| `npm run zip` | PASS | `tabletop-0.1.0.zip`, 41 files, production build (seeder absent) |
+
+- **Tests:** unit 200 (14 files, includes the MemoryProvider contract); contract on OPFS 112 (56 × native move and fallback); E2E 54 (M0 2, M1 9, M2 8, M3 6, M4 10, M5 8, M6 6, M7 5: 3 a11y and 2 perf, one of which is an expected failure).
+- **Bundle:** app.html initial JS 44.4 KB gzipped (budget 150 KB); viewer.html 26.6 KB.
+- **Perf (headless Chromium, OPFS):** `{"sidebarMs":88,"firstRows1kMs":41,"full1kMs":680,"firstRows10kMs":60,"full10kMs":6731,"longestTaskWhileScrollingMs":0}`.
+- **Dev-server check:** browse, Properties of a file (real size), grid toggle, up, help overlay; no console errors.
+- **Deviations:** optional provider method `listProgressive` (spec §15, pending review); Properties stats a file whose size hasn't arrived yet; the 10k full-listing budget is an expected-failure test.
+
 ## Manual checks for the user
 - [ ] B-1: "Add folder" opens the real directory picker; the granted root persists across a browser restart.
 - [ ] B-2: after a restart, a root shows a lock; Reconnect restores access; with "Allow on every visit" there is no prompt next time.
@@ -230,3 +255,7 @@ Done before this run; see commit `8186273`.
 - [ ] Grid view on a real photo folder: thumbnails appear quickly while scrolling, and phone videos show a frame (or the icon for codecs Chrome can't decode).
 - [ ] Dark theme looks right across the app, viewer, lightbox and dialogs.
 - [ ] Browse a real folder with 1k+ files: the first rows appear quickly and scrolling is smooth (mid-range laptop).
+- [ ] §9.1 on a real disk: a folder of ~10k files. Rows appear at once; note how long until the status bar's count is final and sizes are filled in (the 2 s budget fails on OPFS; see Known issues).
+- [ ] §9.1: TableTop opens to the sidebar quickly on a mid-range laptop (headless: under 130 ms).
+- [ ] §9.3 with a screen reader (NVDA or Orca): the file grid announces names, the lightbox announces "n / total", dialogs announce their titles.
+- [ ] `npm run zip`, then load the unzipped package in Chrome: it works without the demo root button.
