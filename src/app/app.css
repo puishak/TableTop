@@ -1,0 +1,12 @@
+.app-empty {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  text-align: center;
+  color: var(--fg-muted);
+}
+.app-empty h1 {
+  color: var(--fg);
+  font-weight: 600;
+  margin: 0 0 4px;
+}
