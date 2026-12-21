@@ -1,6 +1,11 @@
 # TableTop: notes for Claude
 
-MV3 Chrome extension: a local file browser. The spec is [docs/requirements.md](docs/requirements.md). Do not change the spec silently: ask first, then log the change in its §15 Change log.
+MV3 Chrome extension: a local file browser.
+
+## Project docs
+- [docs/requirements.md](docs/requirements.md): the spec. Do not change it silently: ask first, then log the change in its §15 Change log.
+- [docs/plan.md](docs/plan.md): how each milestone is built (files, order of work, key types, contract-test design) and the standing decisions. Follow it.
+- [docs/progress.md](docs/progress.md): where the work stands (created in M1). **When starting or resuming, read it first**, after `git log --oneline`.
 
 ## Commands
 Node is in `C:\Program Files\nodejs`. If `node` isn't found, prepend that folder to PATH (Bash: `export PATH="/c/Program Files/nodejs:$PATH"`).
@@ -33,6 +38,28 @@ Run `npx playwright install chromium` once after a fresh clone. Branded Chrome n
 - Dev-only code (the OPFS demo root and seeder) sits behind `import.meta.env.DEV` so production builds drop it.
 - Paths are POSIX-style and relative to a root; the root is `""`.
 
+## Standing decisions (details in docs/plan.md)
+- New folder is Alt+N (Chrome reserves Ctrl+Shift+N).
+- A folder-on-folder "Replace" merges.
+- F-2's inline rename and M-9's Delete/F2 are deferred to M5.
+- The list virtualizer is custom (no `@tanstack`).
+- markdown-it and DOMPurify are lazy-loaded as well.
+- `pdfjs-dist` only if Chrome's built-in PDF viewer fails in viewer.html.
+- `FsAccessProvider` rejects `delete({permanent:false})`; the app trash lives in `src/ops/trash.ts`.
+
 ## Workflow
-- Work on one milestone (spec §12) at a time. After each one: run `npm run check`, fix any failures, check every "Done when" item and report pass / fail / manual-only, then commit as `Mn: <summary>` and stop for review.
+- Work on one milestone (spec §12) at a time, in the order in docs/plan.md. Unless the user says otherwise, stop for review after each milestone.
 - Write provider contract tests (`tests/contract/provider.contract.ts`) before provider code. Run them against `MemoryProvider` (Vitest) and `FsAccessProvider` on OPFS (`test:contract`).
+- Tests for every milestone: unit tests for new pure modules; contract tests for provider changes; Playwright E2E specs for the milestone's features (built extension, OPFS demo root, assert no console errors); and a dev-server check with no console errors. Stop any server you start, by its PID. Never skip, delete or weaken a test to get green.
+- Milestone gate: `npm run check`, then `npm run test:e2e`. Both must pass, including earlier milestones' tests. Never commit with a red gate.
+- Before committing, review your own diff against the architecture rules above.
+- Commit as `Mn: <summary>`, ending with the Co-Authored-By trailer.
+
+## docs/progress.md conventions
+Keep these sections and update them in place:
+- **Status:** current milestone and step; what's done, in progress or next. Update it after every step.
+- **Next action:** one or two lines, precise enough to resume from cold.
+- **Decision log:** dated, one line per choice made where the spec or plan was silent, and why. If a choice changes spec behaviour, also add a row to the spec's §15 marked "agent decision, pending review".
+- **Known issues:** what's failing or incomplete, the evidence (test name, error), what was tried, and the plan.
+- **Milestone reports:** one section per milestone. Each "Done when" criterion is **PASS**, **FAIL**, **DEFERRED** or **MANUAL-ONLY**, naming the test that proves it, plus test counts (unit, contract per provider, E2E), bundle size and deviations.
+- **Manual checks for the user:** a running checklist. Real-Chrome, real-folder checks (B-2's "Allow on every visit", picker behaviour, HEVC/H.264, OS drag-in, mid-range-laptop perf) are always MANUAL-ONLY, never PASS.
