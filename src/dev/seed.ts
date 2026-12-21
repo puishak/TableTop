@@ -41,35 +41,47 @@ async function image(n: number, type: string, w = 320, h = 240): Promise<Blob> {
 /** Records a short canvas animation. Resolves null if MediaRecorder can't produce `mime`. */
 async function recordVideo(mime: string, ms: number, label: string): Promise<Blob | null> {
   if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported(mime)) return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const blob = await recordOnce(mime, ms, label);
+    if (blob.size > 1024) return blob; // a bare container header means no frames were encoded
+  }
+  return null;
+}
+
+async function recordOnce(mime: string, ms: number, label: string): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = 240;
   const g = canvas.getContext('2d')!;
-  const stream = canvas.captureStream(25);
+  const draw = (t: number) => {
+    g.fillStyle = '#123';
+    g.fillRect(0, 0, 320, 240);
+    g.fillStyle = '#f3a712';
+    g.fillRect((t / 5) % 280, 100, 40, 40);
+    g.fillStyle = '#fff';
+    g.font = '28px sans-serif';
+    g.fillText(label, 10, 40);
+  };
+  draw(0);
+  // captureStream(0) + requestFrame(): frames are pushed explicitly, so none are missed.
+  const stream = canvas.captureStream(0);
+  const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
   const rec = new MediaRecorder(stream, { mimeType: mime });
   const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.ondataavailable = (e) => {
+    if (e.data.size) chunks.push(e.data);
+  };
   const done = new Promise<void>((r) => (rec.onstop = () => r()));
-  rec.start(100);
+  rec.start();
   const t0 = performance.now();
-  await new Promise<void>((resolve) => {
-    const draw = () => {
-      const t = performance.now() - t0;
-      g.fillStyle = '#123';
-      g.fillRect(0, 0, 320, 240);
-      g.fillStyle = '#f3a712';
-      g.fillRect((t / 5) % 320, 100, 40, 40);
-      g.fillStyle = '#fff';
-      g.font = '28px sans-serif';
-      g.fillText(label, 10, 40);
-      if (t < ms) setTimeout(draw, 40);
-      else resolve();
-    };
-    draw();
-  });
+  while (performance.now() - t0 < ms) {
+    draw(performance.now() - t0);
+    track.requestFrame?.();
+    await new Promise((r) => setTimeout(r, 40));
+  }
   rec.stop();
   await done;
-  stream.getTracks().forEach((t) => t.stop());
+  track.stop();
   return new Blob(chunks, { type: mime.split(';')[0] });
 }
 
@@ -143,6 +155,7 @@ export async function seedDemo(p: FsAccessProvider, opts: SeedOptions = {}): Pro
 
   // Videos: webm (VP8) always plays in Chromium; mp4 is VP9-in-MP4 when MediaRecorder can make it.
   const webm =
+    (await recordVideo('video/webm;codecs=vp9', 1500, 'webm')) ??
     (await recordVideo('video/webm;codecs=vp8', 1500, 'webm')) ??
     new Blob([new Uint8Array(64)], { type: 'video/webm' });
   await put('photos/img25-clip.webm', webm);

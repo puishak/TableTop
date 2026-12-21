@@ -15,6 +15,9 @@ import {
 import { formatDate, formatSize, typeLabel } from '../lib/format';
 import { entryIcon } from './icons';
 import { openEntry } from '../app/actions';
+import { openInNewTab, openInNewWindow } from '../app/open';
+import { openEntryMenu } from './ContextMenu';
+import { selectedEntries } from '../state/selection';
 import { focusFilter } from './FilterBox';
 import { filter } from '../state/location';
 import type { Entry } from '../providers/types';
@@ -107,9 +110,24 @@ export function FileList() {
         toggleFocused();
         break;
       case 'Enter': {
-        if (ev.altKey || ev.ctrlKey || ev.shiftKey || ev.metaKey) return; // other handlers (open in tab, properties…)
         const e = list[focus];
-        if (e) openEntry(e);
+        const c = current.value;
+        if (!e || !c) break;
+        if (ev.ctrlKey || ev.metaKey) void openInNewTab({ rootId: c.rootId, path: e.path }, e.kind);
+        else if (ev.shiftKey) void openInNewWindow({ rootId: c.rootId, path: e.path }, e.kind);
+        else if (ev.altKey)
+          return; // Alt+Enter: properties (M6)
+        else openEntry(e);
+        break;
+      }
+      case 'ContextMenu':
+      case 'F10': {
+        if (ev.key === 'F10' && !ev.shiftKey) return;
+        const e = list[focus];
+        if (!e) break;
+        if (!selected.value.has(e.path)) moveFocus(focus, { ctrl: false, shift: false });
+        const r = document.getElementById(`row-${focus}`)?.getBoundingClientRect();
+        openEntryMenu(r ? r.left + 40 : 100, r ? r.bottom : 100, selectedEntries.value);
         break;
       }
       case 'a':
@@ -191,10 +209,22 @@ export function FileList() {
                   data-path={e.path}
                   data-kind={e.kind}
                   onMouseDown={(ev) => {
+                    if (ev.button === 1) ev.preventDefault(); // no autoscroll on middle-click
                     if (ev.button !== 0) return;
                     clickRow(i, { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey });
                   }}
                   onDblClick={() => openEntry(e)}
+                  onAuxClick={(ev) => {
+                    const c = current.value;
+                    if (ev.button !== 1 || !c) return;
+                    ev.preventDefault();
+                    void openInNewTab({ rootId: c.rootId, path: e.path }, e.kind);
+                  }}
+                  onContextMenu={(ev) => {
+                    ev.preventDefault();
+                    if (!sel.has(e.path)) clickRow(i, { ctrl: false, shift: false });
+                    openEntryMenu(ev.clientX, ev.clientY, selectedEntries.value);
+                  }}
                   {...(extras.rowProps?.(e, i) ?? {})}
                 >
                   <div role="gridcell" class="col-name">

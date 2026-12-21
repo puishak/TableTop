@@ -4,11 +4,12 @@ Working memory for the M1–M7 run. Conventions are in [CLAUDE.md](../CLAUDE.md)
 
 ## Status
 - M0: done (`8186273`).
-- M1 (browsing and providers): done. Gate green; see the M1 report.
-- **M2 (open and view): next.**
+- M1 (browsing and providers): done (`11b8116`).
+- M2 (open and view): done. Gate green; see the M2 report.
+- **M3 (lightbox): next.**
 
 ## Next action
-Start M2: re-read CLAUDE.md, this file, plan.md §M2 and spec §2.2, §7.1, §7.2, §9.2. First file: `src/media/types.ts` (extension → category), then install `highlight.js`.
+Start M3: re-read CLAUDE.md, this file, plan.md §M3 and spec §7.3. First file: `src/media/sequence.ts` (images and videos in the current sort and filter; unit-test it), then `src/components/Lightbox/`. In-app double-click on an image or video should then open the lightbox instead of the viewer overlay; keep the `image-view`/`video-view` test ids so the M2 specs keep working.
 
 ## Decision log
 - 2026-12-20: **The demo root is in E2E builds.** E2E runs against the built extension, but the spec wants dev-only code dropped from production. So the seeder is gated by `import.meta.env.DEV || import.meta.env.MODE === 'e2e'`. `test:e2e` builds with `vite build --mode e2e`, while `build` and `zip` stay production. A post-build check fails if a production `dist/` contains the seeder marker. Also logged in spec §15 (pending review).
@@ -21,6 +22,11 @@ Start M2: re-read CLAUDE.md, this file, plan.md §M2 and spec §2.2, §7.1, §7.
 - 2026-12-21: **Name clashes are detected case-insensitively**, as on Windows disks, even though OPFS is case-sensitive. Name validation (F-3) is enforced in the providers on write, mkdir and rename.
 - 2026-12-21: **Native `move()` is used only for a single top-level file moved within a root**, and for rename. Folder moves always copy, then delete, so the source is never touched before the copy has finished. Chromium 161 has `move()` on `FileSystemFileHandle` only; folder rename falls back to copy, then delete.
 - 2026-12-21: **Permission check:** `ensurePermission` queries first, then calls `requestPermission`. Without a user gesture that request rejects, which becomes `false`, and the UI shows Reconnect. E2E simulates a lost permission through `FsAccessProvider.simulatedLocked` (a dev/E2E hook).
+- 2026-12-21: **Syntax highlighting applies only to text ≤ 512 KB**; bigger files are shown plain, to stay responsive. The highlighted HTML still passes through DOMPurify (installed now, lazy-loaded, rather than in M4) so that *all* rendered HTML is sanitized.
+- 2026-12-21: **A context menu arrived in M2**, for §7.1's "menu → Open in new tab": Open, Open in new tab, Open in new window, Save a copy. M5 adds the file operations. Middle-click or Ctrl+Enter on a *folder* opens `app.html#/<root>/<path>` in a new tab.
+- 2026-12-21: **viewer.html asks for `read` permission** (it may be opened without a gesture) and offers Reconnect if that is refused.
+- 2026-12-21: **Seeded videos are VP9 in WebM and MP4.** VP8 recording produced empty files in this Chromium. `media/broken.mp4` (junk bytes) always exercises the codec-error path. Recording uses `captureStream(0)` with `requestFrame()`.
+- 2026-12-21: **"Save a copy…" is a provider-side helper** (`src/providers/saveCopy.ts`) that streams the file into the picked handle; it was added in M2 for the unsupported-type panel and the codec error (F-12 proper is M5).
 
 ## Known issues
 (none yet)
@@ -52,8 +58,33 @@ Done before this run; see commit `8186273`.
   - The contract runs on a harness page through a Playwright `webServer`, which starts only for `--project=contract`.
   - B-9's optional rubber band is not done.
 
+### M2: open and view
+| Criterion | Result | Proof |
+|---|---|---|
+| §7.1 double-click / Enter → in-app viewer | PASS | `m2.view` "text and code open in the in-app viewer…" (Esc returns focus to the item) |
+| §7.1 Ctrl+Enter / middle-click / menu → new tab via viewer.html | PASS | `m2.view` "Ctrl+Enter opens viewer.html…", "Shift+Enter opens a new window; middle-click and the context menu…" |
+| §7.1 Shift+Enter → new window | PASS | same test (window id differs from the app's) |
+| §7.1 unsupported type: info, Save a copy, Open as text with binary warning | PASS / MANUAL-ONLY (the Save picker) | `m2.view` "unsupported types show an info panel…" |
+| §7.2 images (`<img>`, SVG never inlined) | PASS | `m2.view` "images, SVG via <img>…"; unit `mediaTypes.test.ts` |
+| §7.2 video (webm) / codec error | PASS | same test, plus "an unplayable video shows the codec error…" |
+| §7.2 video: H.264 mp4, HEVC, mkv | MANUAL-ONLY | Playwright's Chromium lacks proprietary codecs |
+| §7.2 audio | PASS | "images, SVG via <img>, audio…" (wav, readyState > 0) |
+| §7.2 PDF in Chrome's viewer | PASS (blob iframe created by the page) / MANUAL-ONLY (the visual render) | `m2.view` "images…PDF"; headless can't confirm what the PDF plugin draws |
+| §7.2 text/code with highlighting; HTML as source | PASS | `m2.view` "text and code…" |
+| §7.2 text editable; Markdown rendered | DEFERRED to M4 | the editor and MarkdownView are M4 scope |
+| §7.2 >5 MB read-only, >50 MB first 1 MB | PASS | `m2.view` "text size limits…"; unit `textLimits.test.ts` (never reads a huge file whole) |
+| viewer.html survives a reload and the opener closing | PASS | `m2.view` "Ctrl+Enter opens viewer.html…" |
+
+- **Tests:** unit 146 (9 files); contract on OPFS 108; E2E 19 (M0 2, M1 9, M2 8).
+- **Bundle:** app.html initial JS 24.1 KB gzipped. highlight.js and DOMPurify are lazy chunks.
+- **Dev-server check:** opened a highlighted .ts file and a PDF; no console errors.
+- **Deviations:** none beyond the decision log.
+
 ## Manual checks for the user
 - [ ] B-1: "Add folder" opens the real directory picker; the granted root persists across a browser restart.
 - [ ] B-2: after a restart, a root shows a lock; Reconnect restores access; with "Allow on every visit" there is no prompt next time.
 - [ ] Windows: the picker refuses system folders such as C:\Windows; granting a subfolder (Pictures, Documents) works.
+- [ ] PDF: open a PDF in the in-app viewer and in a new tab; Chrome's PDF viewer renders it.
+- [ ] Video: an H.264 .mp4 plays in Google Chrome; an HEVC phone video shows the codec message (unless there is a hardware decoder).
+- [ ] "Save a copy…" from the unsupported-file panel saves the file through the system dialog.
 - [ ] Browse a real folder with 1k+ files: the first rows appear quickly and scrolling is smooth (mid-range laptop).

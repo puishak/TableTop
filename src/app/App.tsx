@@ -10,6 +10,9 @@ import { initHistory, locFromUrl, navigate } from '../state/history';
 import { loadSettings, settings } from '../state/settings';
 import { installGlobalKeys } from './keys';
 import { provider } from './services';
+import { ViewerOverlay } from '../components/ViewerOverlay';
+import { ContextMenu } from '../components/ContextMenu';
+import './menus';
 import type { Loc } from '../providers/types';
 
 /** Overlays added by later milestones (viewer, lightbox, dialogs, toasts). */
@@ -105,7 +108,9 @@ export function App() {
       <Sidebar />
       <main class="main">{main}</main>
       <StatusBar />
+      <ViewerOverlay />
       {overlays.map((o) => o())}
+      <ContextMenu />
     </div>
   );
 }

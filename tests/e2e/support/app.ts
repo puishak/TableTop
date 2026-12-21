@@ -52,3 +52,39 @@ export async function openFolder(page: Page, name: string): Promise<void> {
   await expect(page.locator('.crumb[aria-current="location"]')).toHaveText(name);
   await listed(page);
 }
+
+/** Navigates to a folder through the editable breadcrumb (Ctrl+L). */
+export async function go(page: Page, path: string): Promise<void> {
+  await page.getByTestId('file-list').focus();
+  await page.keyboard.press('Control+l');
+  await page.getByTestId('path-input').fill(path);
+  await page.getByTestId('path-input').press('Enter');
+  const last = path.split('/').filter(Boolean).pop();
+  if (last) await expect(page.locator('.crumb[aria-current="location"]')).toHaveText(last);
+  await listed(page);
+}
+
+/** Writes a file straight into the OPFS demo folder (simulates an outside change). */
+export async function writeOpfs(
+  page: Page,
+  path: string,
+  content: string | { repeat: string; times: number },
+): Promise<void> {
+  await page.evaluate(
+    async ({ path, content }) => {
+      let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo');
+      const segs = path.split('/');
+      const name = segs.pop()!;
+      for (const s of segs) dir = await dir.getDirectoryHandle(s, { create: true });
+      const fh = await dir.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      if (typeof content === 'string') await w.write(content);
+      else {
+        const chunk = content.repeat;
+        for (let i = 0; i < content.times; i++) await w.write(chunk);
+      }
+      await w.close();
+    },
+    { path, content },
+  );
+}
