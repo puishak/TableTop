@@ -1,10 +1,11 @@
 // Sidebar (spec §4, B-1…B-3): granted roots with lock/Reconnect, add and remove. ARIA tree.
 import { useState } from 'preact/hooks';
-import { roots, addRoot, reconnect, removeRoot, loadRoots } from '../state/roots';
+import { roots, addRoot, reconnect, removeRoot, loadRoots, rootById } from '../state/roots';
 import { current, clearLocation, refresh } from '../state/location';
 import { navigate } from '../state/history';
 import { devProvider, provider } from '../app/services';
 import { trashView } from '../state/trashView';
+import { favorites, removeFavorite } from '../state/favorites';
 
 export function Sidebar() {
   const cur = current.value;
@@ -81,6 +82,41 @@ export function Sidebar() {
           );
         })}
       </ul>
+      {favorites.value.length > 0 && (
+        <>
+          <div class="sidebar-heading" id="favorites-heading">
+            Favorites
+          </div>
+          <ul class="favorites" aria-labelledby="favorites-heading" data-testid="favorites">
+            {favorites.value.map((f) => {
+              const rootName = rootById(f.rootId)?.info.name ?? '';
+              const label = f.path ? f.path.split('/').pop() : rootName;
+              const active = cur?.rootId === f.rootId && cur.path === f.path;
+              return (
+                <li key={`${f.rootId}:${f.path}`} class={`favorite ${active ? 'active' : ''}`}>
+                  <button
+                    class="fav-name"
+                    title={`${rootName} / ${f.path}`}
+                    aria-current={active ? 'location' : undefined}
+                    onClick={run(() => navigate(f))}
+                    data-testid="favorite"
+                  >
+                    <span aria-hidden="true">★</span> {label}
+                  </button>
+                  <button
+                    class="icon-btn remove"
+                    aria-label={`Unpin ${label}`}
+                    title="Unpin"
+                    onClick={() => removeFavorite(f)}
+                  >
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       {cur && !provider.capabilities().realTrash && (
         <button
           class={`trash-link ${trashView.value === cur.rootId ? 'active' : ''}`}

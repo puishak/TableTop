@@ -146,7 +146,8 @@ export async function listTrash(p: FileSystemProvider, rootId: string): Promise<
     }
     const meta = await readMeta(p, rootId, bdir);
     for (const k of kids) {
-      if (k.name === TRASH_META) continue;
+      // The metadata file, and Chrome's temporary "<name>.crswap" while it is being written.
+      if (k.name.startsWith(TRASH_META)) continue;
       const m = meta?.items.find((i) => i.name === k.name);
       out.push({
         rootId,
@@ -166,7 +167,7 @@ export async function listTrash(p: FileSystemProvider, rootId: string): Promise<
 /** Drops `name` from its batch's metadata; removes the batch folder once nothing is left in it. */
 async function forget(p: FileSystemProvider, rootId: string, batch: string, name: string) {
   const bdir = join(TRASH_DIR, batch);
-  const left = (await childNames(p, rootId, bdir)).filter((n) => n !== TRASH_META);
+  const left = (await childNames(p, rootId, bdir)).filter((n) => !n.startsWith(TRASH_META));
   if (left.length === 0) {
     await p.delete(rootId, bdir, { permanent: true });
     return;

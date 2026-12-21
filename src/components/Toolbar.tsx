@@ -6,6 +6,10 @@ import { Breadcrumb } from './Breadcrumb';
 import { FilterBox } from './FilterBox';
 import { newTextFile } from '../app/newFile';
 import { newFolder } from '../app/fileOps';
+import { cycleTheme, toggleView } from '../app/polish';
+import { isFavorite, toggleFavorite } from '../state/favorites';
+import { settingsOpen } from './SettingsPanel';
+import { helpOpen } from './HelpOverlay';
 
 export function Toolbar() {
   const cur = current.value;
@@ -77,6 +81,66 @@ export function Toolbar() {
         onClick={() => updateSettings({ showHidden: !settings.value.showHidden })}
       >
         👁
+      </button>
+      <button
+        class="icon-btn"
+        aria-pressed={isFavorite(cur)}
+        aria-label={
+          isFavorite(cur) ? 'Remove this folder from favorites' : 'Add this folder to favorites'
+        }
+        title="Pin this folder to favorites"
+        disabled={!cur}
+        onClick={() => cur && toggleFavorite(cur)}
+        data-testid="pin-folder"
+      >
+        {isFavorite(cur) ? '★' : '☆'}
+      </button>
+      <button
+        class="icon-btn"
+        aria-pressed={settings.value.view === 'grid'}
+        aria-label="Grid view"
+        title="List / grid view (Alt+G)"
+        onClick={toggleView}
+        data-testid="view-toggle"
+      >
+        {settings.value.view === 'grid' ? '▦' : '☰'}
+      </button>
+      <button
+        class="icon-btn"
+        aria-pressed={settings.value.previewPane}
+        aria-label="Preview pane"
+        title="Preview pane (Alt+P)"
+        onClick={() => updateSettings({ previewPane: !settings.value.previewPane })}
+        data-testid="toggle-preview"
+      >
+        ◧
+      </button>
+      <button
+        class="icon-btn"
+        aria-label={`Theme: ${settings.value.theme}`}
+        title={`Theme: ${settings.value.theme} (click to change)`}
+        onClick={cycleTheme}
+        data-testid="theme-toggle"
+      >
+        {settings.value.theme === 'dark' ? '🌙' : settings.value.theme === 'light' ? '☀' : '◐'}
+      </button>
+      <button
+        class="icon-btn"
+        aria-label="Settings"
+        title="Settings"
+        onClick={() => (settingsOpen.value = true)}
+        data-testid="open-settings"
+      >
+        ⚙
+      </button>
+      <button
+        class="icon-btn"
+        aria-label="Keyboard shortcuts"
+        title="Keyboard shortcuts (?)"
+        onClick={() => (helpOpen.value = true)}
+        data-testid="open-help"
+      >
+        ?
       </button>
     </div>
   );

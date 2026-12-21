@@ -301,3 +301,25 @@ describe('importDropped (F-6)', () => {
     await idle();
   });
 });
+
+describe('folderSize (B-14)', () => {
+  it('totals files, folders and bytes recursively', async () => {
+    const { folderSize } = await import('../../src/ops/folderSize');
+    const t = await folderSize(p, R, 'a', new AbortController().signal);
+    expect(t).toEqual({ bytes: 3 + 200_000 + 4, files: 3, folders: 1 });
+  });
+  it('is cancellable', async () => {
+    const { folderSize } = await import('../../src/ops/folderSize');
+    const ac = new AbortController();
+    ac.abort();
+    await expect(folderSize(p, R, '', ac.signal)).rejects.toSatisfy((e) => isFsError(e, 'Aborted'));
+  });
+});
+
+describe('trash listing ignores metadata temporaries', () => {
+  it('skips "<meta>.crswap" files that Chrome creates while writing', async () => {
+    const b = await trashItems(p, R, ['a/one.txt']);
+    await p.writeFile(R, `${TRASH_DIR}/${b.batch}/${TRASH_META}.crswap`, '');
+    expect((await listTrash(p, R)).map((i) => i.name)).toEqual(['one.txt']);
+  });
+});

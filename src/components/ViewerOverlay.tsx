@@ -1,7 +1,7 @@
 // In-app viewer (spec §7.1): double-click / Enter on a file opens it over the list. Esc closes and
 // returns focus to the list, where the item stays focused.
 import { signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Loc } from '../providers/types';
 import { FileViewer } from './viewers/FileViewer';
 import { ViewerHeader } from './viewers/ViewerHeader';
@@ -54,7 +54,25 @@ setDocNav({
 export function ViewerOverlay() {
   const loc = viewing.value;
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Layout effects: the listener and focus are in place before the browser can deliver a key press.
+  // An Esc that arrives while focus is outside the viewer (still mounting its content, or a focused
+  // control removed) still closes the viewer.
+  useLayoutEffect(() => {
+    if (!loc) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Focus inside the viewer: its own handler runs. Focus behind it (the list, which may still hold
+      // focus while the viewer mounts) or nowhere: the Esc is still the viewer's.
+      const a = document.activeElement;
+      if (a && a !== document.body && a.closest('[data-modal-open="true"]')) return;
+      if (document.querySelector('[role="alertdialog"], .dialog-backdrop')) return;
+      e.preventDefault();
+      void closeViewer();
+    };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }, [loc]);
+  useLayoutEffect(() => {
     if (loc) ref.current?.focus();
   }, [loc?.rootId, loc?.path]);
   if (!loc) return null;

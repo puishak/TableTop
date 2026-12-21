@@ -8,11 +8,12 @@ Working memory for the M1–M7 run. Conventions are in [CLAUDE.md](../CLAUDE.md)
 - M2 (open and view): done (`5ab978a`).
 - M3 (lightbox): done (`732ea86`).
 - M4 (Markdown and text editing): done (`2efaa59`).
-- M5 (file operations): done. Gate green; see the M5 report.
-- **M6 (polish): next.**
+- M5 (file operations): done (`dd12256`).
+- M6 (polish): done. Gate green; see the M6 report.
+- **M7 (hardening): next.**
 
 ## Next action
-Start M6: re-read CLAUDE.md, this file, plan.md §M6 and spec B-10, B-11, B-14, M-8, §4. First file: `src/media/thumbs.ts` (queue at concurrency 4, `createImageBitmap` resize, LRU; unit-test the queue and LRU), then the grid view in FileList (settings.view already exists). Hooks already in place: `lightboxExtras.footer` (filmstrip), `settings.previewPane`/`filmstrip`/`theme`, Alt+Enter in FileList (properties). Sidebar gets favorites above the Trash button.
+Start M7: re-read CLAUDE.md, this file, plan.md §M7 and spec §9, §10.2. Drafts in the scratchpad: `m7.perf.spec.ts` and `m7.a11y.spec.ts` (`$TEMP/claude/s/081519165814/scratchpad`); copy them to tests/e2e and run. If the 10k listing misses 2 s, profile `FsAccessProvider.list` (`entryFor` calls getFile() per entry) before calling it a platform limit. Then: README with the §9.4 notes, verify `npm run zip`, final report.
 
 ## Decision log
 - 2026-12-20: **The demo root is in E2E builds.** E2E runs against the built extension, but the spec wants dev-only code dropped from production. So the seeder is gated by `import.meta.env.DEV || import.meta.env.MODE === 'e2e'`. `test:e2e` builds with `vite build --mode e2e`, while `build` and `zip` stay production. A post-build check fails if a production `dist/` contains the seeder marker. Also logged in spec §15 (pending review).
@@ -55,6 +56,21 @@ Start M6: re-read CLAUDE.md, this file, plan.md §M6 and spec B-10, B-11, B-14, 
 - 2026-12-21: **Inline rename:** Enter commits; Esc cancels; blur commits a valid name and cancels an invalid one. The lightbox's F2 uses a dialog with the same validation (no list row there). Slow double-click is 600 ms.
 - 2026-12-21: **E2E failure injection** uses the dev/E2E hooks `failCopiesAfter(bytes)` and `forceMoveFallback(on)`, which set the provider's existing test hooks. They are compiled out of production with the other dev hooks.
 - 2026-12-21: **Dialogs are keyed per dialog**, not by stack depth, so the "Apply to all" checkbox never carries over from one dialog to the next.
+
+- 2026-12-21: **The preview pane toggles with Alt+P, not P.** A bare P is type-to-filter (B-6). There is also a toolbar button. The list/grid toggle is Alt+G plus a toolbar button.
+- 2026-12-21: **"?" opens the help overlay from the list** instead of going to the filter. "?" can't appear in Windows file names.
+- 2026-12-21: **Thumbnails are memory-only** (LRU of 400 object URLs, revoked on eviction), with no IndexedDB cache, so `unlimitedStorage` is not needed. Generated thumbnails are WebP from an OffscreenCanvas. An SVG is decoded through an `<img>` from a typed Blob (OPFS files carry no MIME type).
+- 2026-12-21: **The grid keeps the column header** as its sort control. Tiles are gridcells in one `row` per visual line, with ids `tile-<i>` (list rows stay `row-<i>`).
+- 2026-12-21: **The preview pane shows PDFs as metadata and an icon.** Rendering a page would need pdf.js, which the spec adds only if Chrome's viewer fails. Relative images in the Markdown preview are not resolved; the full viewer resolves them.
+- 2026-12-21: **Properties are for one item.** For a folder, the size is computed on demand ("Calculate size") with live totals and Cancel.
+- 2026-12-21: **Favorites live in the settings** (`chrome.storage.local`). Favorites of a removed root are hidden.
+- 2026-12-21: **The filmstrip is in the app's lightbox only.** viewer.html's lightbox has no filmstrip (M-8 is optional).
+- 2026-12-21: **A context-menu action keeps focus** if it moved it (dialog, rename field). Modals return focus to the list when their opener is gone, and close on Esc even when focus fell to `<body>`.
+
+- 2026-12-21: **`FsAccessProvider.list()` hides `*.crswap` files.** These are Chrome's swap files for a write in progress, created next to the target. A completed copy can still show one briefly in OPFS listings, and on real disks they're visible too. The trash listing also ignores the metadata file's swap file. A user file that really ends in `.crswap` would be hidden (accepted).
+- 2026-12-21: **The viewer owns Esc even when focus is outside it.** Focus can still be on the list behind it while it mounts, or on `<body>` after a control is removed. Unless a dialog is open, Esc closes the viewer. Its focus and Esc listener are set up in layout effects, before the browser can deliver a key press; under parallel load, a post-paint `useEffect` let Esc reach the list first (F-2 failed 4 of 8 runs; now 12 of 12 pass).
+
+- 2026-12-21: **The seeder checks each recorded clip's real duration** and re-records (up to 4 tries) if it is under 80% of the target. Under CPU load MediaRecorder dropped frames and produced a 0.47 s clip, which failed M-4's seek check. This touches dev/E2E fixture code only.
 
 ## Known issues
 (none yet)
@@ -174,6 +190,28 @@ Done before this run; see commit `8186273`.
 - **Dev-server check:** delete → undo, Alt+N + rename, copy/paste with Keep both, trash view; no console errors.
 - **Deviations:** the M4 F-2 E2E test now includes the inline rename step (the spec's full F-2). The lightbox's 50 ms "take focus back" timer no longer takes focus from a dialog or menu above it; it had swallowed typing in the rename dialog.
 
+### M6: polish
+| Criterion | Result | Proof |
+|---|---|---|
+| B-10 List and grid views; grid thumbnails for images and video; toggle persists | PASS | `m6.polish` "B-10…" (jpg/webp/svg thumbnails, a webm frame, ≤160 px, windowed tiles, arrow keys, reload keeps grid, Alt+G) |
+| Thumbnail service: concurrency ≤ 4, createImageBitmap resize, LRU by (path, size, modified), cancellable | PASS | unit `thumbs.test.ts` (Limiter, Lru, fitBox, keys) |
+| B-11 Pin/unpin folders; persist | PASS | `m6.polish` "B-11…" |
+| B-14 Properties (Alt+Enter, menu): name, path, size, modified, type; folder size on demand and cancellable | PASS | `m6.polish` "B-14…" (10k folder cancelled); unit `folderSize` |
+| M-8 Filmstrip (T), lazy thumbnails, video frame at about 1 s | PASS | `m6.polish` "M-8…" |
+| Preview pane (image, video poster, text, rendered MD, metadata) | PASS | `m6.polish` "preview pane…" (PDF page: metadata only; see the decision log) |
+| Settings panel | PASS | `m6.polish` "settings panel, help overlay (?), theme toggle" |
+| Help overlay "?" lists all shortcuts | PASS | same test |
+| Dark mode / theme toggle (system, light, dark), persists | PASS | same test |
+
+- **Tests:** unit 196 (14 files); contract on OPFS 108; E2E 49 (M0 2, M1 9, M2 8, M3 6, M4 10, M5 8, M6 6).
+- **Bundle:** app.html initial JS 43.9 KB gzipped.
+- **Dev-server check:** grid with thumbnails, preview pane, help, settings, favorites, theme, filmstrip; plus the M4 and M5 flows again. No console errors.
+- **Deviations / fixes found by the gate:**
+  - The viewer's focus and Esc listener now run in layout effects (F-2 flaked under load).
+  - Chrome's `*.crswap` swap files are hidden from listings and from the trash.
+  - The seeder re-records clips that come out short under load (M-4 flaked).
+  - The trash view re-lists when the queue drains.
+
 ## Manual checks for the user
 - [ ] B-1: "Add folder" opens the real directory picker; the granted root persists across a browser restart.
 - [ ] B-2: after a restart, a root shows a lock; Reconnect restores access; with "Allow on every visit" there is no prompt next time.
@@ -189,4 +227,6 @@ Done before this run; see commit `8186273`.
 - [ ] F-5 across roots: with two roots open in two TableTop tabs, drag an item from one tab onto a folder in the other; it copies.
 - [ ] F-12: "Save a copy…" from the context menu writes the file where you choose.
 - [ ] Trash on a real folder: `.local-explorer-trash` appears in the folder on disk; Restore puts files back; Empty trash removes it.
+- [ ] Grid view on a real photo folder: thumbnails appear quickly while scrolling, and phone videos show a frame (or the icon for codecs Chrome can't decode).
+- [ ] Dark theme looks right across the app, viewer, lightbox and dialogs.
 - [ ] Browse a real folder with 1k+ files: the first rows appear quickly and scrolling is smooth (mid-range laptop).

@@ -14,6 +14,8 @@ export interface Settings {
   previewPane: boolean;
   filmstrip: boolean;
   mdOutline: boolean;
+  /** B-11: pinned folders. */
+  favorites: { rootId: string; path: string }[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   previewPane: false,
   filmstrip: false,
   mdOutline: true,
+  favorites: [],
 };
 
 const KEY = 'settings';

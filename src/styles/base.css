@@ -24,7 +24,11 @@
     --focus: #7aa6f5;
   }
 }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --bg: #17191d;
   --bg-elev: #1f2227;
   --fg: #e4e6ea;

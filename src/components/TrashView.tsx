@@ -7,7 +7,7 @@ import { refresh } from '../state/location';
 import { trashView } from '../state/trashView';
 import { rootById } from '../state/roots';
 import { ask } from './Dialog';
-import { enqueue } from '../ops/queue';
+import { enqueue, ops } from '../ops/queue';
 import { deleteTrashed, emptyTrash, listTrash, restoreItem, type TrashedItem } from '../ops/trash';
 import { basename, dirname } from '../lib/paths';
 import { formatDate, formatSize } from '../lib/format';
@@ -31,6 +31,11 @@ export function TrashView({ rootId }: { rootId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const reload = () => setTick((t) => t + 1);
+  // Re-list when the queue drains (a trash or restore that was running when the view opened).
+  const busy = ops.value.length > 0;
+  useEffect(() => {
+    if (!busy) reload();
+  }, [busy]);
   useEffect(() => {
     let live = true;
     listTrash(provider, rootId)

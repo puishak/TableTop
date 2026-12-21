@@ -28,7 +28,12 @@ export function openEntryMenu(x: number, y: number, targets: Entry[]): void {
 
 function close(refocus = true) {
   menu.value = null;
-  if (refocus) setTimeout(focusList, 0);
+  // Back to the list, unless the chosen action moved focus somewhere (a dialog, a rename field).
+  if (refocus)
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) focusList();
+    }, 0);
 }
 
 export function ContextMenu() {

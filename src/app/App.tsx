@@ -16,6 +16,11 @@ import { LightboxHost } from '../components/Lightbox/LightboxHost';
 import { DialogHost } from '../components/Dialog';
 import './menus';
 import './fileOps';
+import './polish';
+import { PreviewPane } from '../components/PreviewPane';
+import { PropertiesHost } from '../components/Properties';
+import { SettingsHost } from '../components/SettingsPanel';
+import { HelpHost } from '../components/HelpOverlay';
 import { Toasts } from '../components/Toasts';
 import { TrashView } from '../components/TrashView';
 import { trashView } from '../state/trashView';
@@ -107,7 +112,15 @@ export function App() {
       </div>
     );
   } else if (trashView.value === cur.rootId) main = <TrashView rootId={cur.rootId} />;
-  else main = <FileList />;
+  else
+    main = settings.value.previewPane ? (
+      <div class="main-split">
+        <FileList />
+        <PreviewPane />
+      </div>
+    ) : (
+      <FileList />
+    );
 
   return (
     <div class="layout" data-testid="app-root">
@@ -120,6 +133,9 @@ export function App() {
       {overlays.map((o) => o())}
       <ContextMenu />
       <Toasts />
+      <PropertiesHost />
+      <SettingsHost />
+      <HelpHost />
       <DialogHost />
     </div>
   );

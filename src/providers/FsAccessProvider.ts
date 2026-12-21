@@ -34,6 +34,9 @@ export interface FsAccessOptions {
   forceMoveFallback?: boolean;
 }
 
+/** Suffix of Chrome's swap files for createWritable(); hidden from listings. */
+const SWAP_SUFFIX = '.crswap';
+
 export class FsAccessProvider implements FileSystemProvider {
   private store: RootStore;
   private roots: Promise<Map<string, StoredRoot>> | null = null;
@@ -202,6 +205,8 @@ export class FsAccessProvider implements FileSystemProvider {
     try {
       for await (const h of dir.values()) {
         if (signal?.aborted) throw new FsError('Aborted', dirPath);
+        // Chrome's temporary file for a write in progress ("<name>.crswap"): not user data.
+        if (h.kind === 'file' && h.name.endsWith(SWAP_SUFFIX)) continue;
         batch.push(h);
         if (batch.length >= LIST_BATCH) {
           for (const e of await flush()) {

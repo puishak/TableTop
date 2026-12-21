@@ -243,6 +243,7 @@ test('F-8/F-9/F-10: delete → undo; trash → restore; delete permanently; empt
   await trash.getByTestId('close-trash').click();
   await row(page, 'todo.txt').click();
   await page.keyboard.press('Delete');
+  await expect(toast(page, 'Moved “todo.txt” to the trash.')).toBeVisible();
   await page.getByTestId('open-trash').click();
   await expect(items).toHaveCount(1);
   await trash.getByTestId('empty-trash').click();
@@ -287,6 +288,9 @@ test('F-11/F-13: Ctrl+D duplicates as "name (copy).ext"; Copy relative path', as
   await page.keyboard.press('Control+d');
   await expect(row(page, 'sub (copy)')).toHaveCount(1);
   expect(await listOpfs(page, 'notes/sub (copy)')).toEqual(await listOpfs(page, 'notes/sub'));
+  expect(await readOpfs(page, 'notes/sub (copy)/deep.md')).toBe(
+    await readOpfs(page, 'notes/sub/deep.md'),
+  );
 
   await page.evaluate(() => {
     (window as unknown as { __copied: string[] }).__copied = [];

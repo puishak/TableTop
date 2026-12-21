@@ -41,11 +41,42 @@ async function image(n: number, type: string, w = 320, h = 240): Promise<Blob> {
 /** Records a short canvas animation. Resolves null if MediaRecorder can't produce `mime`. */
 async function recordVideo(mime: string, ms: number, label: string): Promise<Blob | null> {
   if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported(mime)) return null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  let best: { blob: Blob; secs: number } | null = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
     const blob = await recordOnce(mime, ms, label);
-    if (blob.size > 1024) return blob; // a bare container header means no frames were encoded
+    if (blob.size <= 1024) continue; // a bare container header means no frames were encoded
+    // Under CPU load the encoder drops frames and the clip comes out short: check the real length.
+    const secs = await playableSeconds(blob);
+    if (secs >= (ms / 1000) * 0.8) return blob;
+    if (!best || secs > best.secs) best = { blob, secs };
   }
-  return null;
+  return best?.blob ?? null;
+}
+
+/** Real duration of a recorded clip (MediaRecorder webm reports Infinity until seeked to the end). */
+function playableSeconds(blob: Blob): Promise<number> {
+  const url = URL.createObjectURL(blob);
+  const v = document.createElement('video');
+  v.muted = true;
+  v.preload = 'metadata';
+  return new Promise<number>((resolve) => {
+    const finish = (d: number) => {
+      v.removeAttribute('src');
+      v.load();
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(d) ? d : 0);
+    };
+    v.onerror = () => finish(0);
+    v.onloadedmetadata = () => {
+      if (Number.isFinite(v.duration)) return finish(v.duration);
+      v.ontimeupdate = () => {
+        v.ontimeupdate = null;
+        finish(v.duration);
+      };
+      v.currentTime = 1e9;
+    };
+    v.src = url;
+  });
 }
 
 async function recordOnce(mime: string, ms: number, label: string): Promise<Blob> {

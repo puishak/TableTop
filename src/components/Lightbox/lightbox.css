@@ -109,3 +109,41 @@
   margin: 0;
   word-break: break-all;
 }
+
+/* M-8 filmstrip */
+.filmstrip {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+  overflow-x: auto;
+  background: rgb(0 0 0 / 0.55);
+  scrollbar-width: thin;
+}
+.film-item {
+  flex: none;
+  width: 84px;
+  height: 64px;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  opacity: 0.7;
+}
+.film-item[aria-current='true'] {
+  border-color: #5b8ff0;
+  opacity: 1;
+}
+.film-item:hover {
+  opacity: 1;
+}
+.film-item .thumb-img {
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: none;
+}
+.film-item .thumb-icon {
+  font-size: 28px;
+}

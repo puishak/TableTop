@@ -117,7 +117,9 @@ export async function listOpfs(page: Page, path: string): Promise<string[]> {
     let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo');
     for (const s of path.split('/').filter(Boolean)) dir = await dir.getDirectoryHandle(s);
     const out: string[] = [];
-    for await (const k of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) out.push(k);
+    for await (const k of (dir as unknown as { keys(): AsyncIterable<string> }).keys())
+      if (!k.endsWith('.crswap')) out.push(k); // Chrome's transient write-swap files, as the app hides them
+
     return out.sort();
   }, path);
 }
