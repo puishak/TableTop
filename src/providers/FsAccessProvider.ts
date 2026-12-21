@@ -37,7 +37,8 @@ export interface FsAccessOptions {
 export class FsAccessProvider implements FileSystemProvider {
   private store: RootStore;
   private roots: Promise<Map<string, StoredRoot>> | null = null;
-  private forceMoveFallback: boolean;
+  /** Test hook: copy then delete instead of native move(). */
+  forceMoveFallback: boolean;
   faults: FaultHooks | null = null;
   /** Dev/E2E hook: roots that behave as if permission was lost (B-2 reconnect UI). */
   readonly simulatedLocked = new Set<string>();

@@ -110,3 +110,20 @@ export async function typeInEditor(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Control+End');
   await page.keyboard.type(text);
 }
+
+/** Names in an OPFS demo folder, sorted ('' is the demo root). */
+export async function listOpfs(page: Page, path: string): Promise<string[]> {
+  return page.evaluate(async (path) => {
+    let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo');
+    for (const s of path.split('/').filter(Boolean)) dir = await dir.getDirectoryHandle(s);
+    const out: string[] = [];
+    for await (const k of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) out.push(k);
+    return out.sort();
+  }, path);
+}
+
+/** Selects rows by name (first plain click, then Ctrl+click). */
+export async function selectRows(page: Page, ...names: string[]): Promise<void> {
+  for (const [i, n] of names.entries())
+    await row(page, n).click({ modifiers: i === 0 ? [] : ['Control'] });
+}

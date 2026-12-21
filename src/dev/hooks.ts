@@ -12,6 +12,10 @@ export interface DevHooks {
   lockRoot(rootId: string): Promise<void>;
   /** Live lightbox object URLs (M-7). */
   liveObjectUrls(): number;
+  /** F-14 failure injection: file copies throw after `bytes` bytes (null: off). */
+  failCopiesAfter(bytes: number | null): void;
+  /** Copy/move without native move(), as across roots (copy, verify, delete). */
+  forceMoveFallback(on: boolean): void;
 }
 
 declare global {
@@ -30,6 +34,20 @@ export function installDevHooks(): void {
       return info.id;
     },
     liveObjectUrls: liveUrlCount,
+    failCopiesAfter(bytes) {
+      devProvider().faults =
+        bytes === null
+          ? null
+          : {
+              onChunk: ({ srcPath, bytesWritten }) => {
+                if (bytesWritten >= bytes)
+                  throw new Error(`Injected failure while copying ${srcPath}`);
+              },
+            };
+    },
+    forceMoveFallback(on) {
+      devProvider().forceMoveFallback = on;
+    },
     async lockRoot(rootId) {
       // As after a restart without "Allow on every visit". Not via loadRoots(): Playwright's evaluate()
       // counts as a user gesture, which would grant the permission again at once.

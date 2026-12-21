@@ -3,7 +3,8 @@ import { useState } from 'preact/hooks';
 import { roots, addRoot, reconnect, removeRoot, loadRoots } from '../state/roots';
 import { current, clearLocation, refresh } from '../state/location';
 import { navigate } from '../state/history';
-import { devProvider } from '../app/services';
+import { devProvider, provider } from '../app/services';
+import { trashView } from '../state/trashView';
 
 export function Sidebar() {
   const cur = current.value;
@@ -80,6 +81,16 @@ export function Sidebar() {
           );
         })}
       </ul>
+      {cur && !provider.capabilities().realTrash && (
+        <button
+          class={`trash-link ${trashView.value === cur.rootId ? 'active' : ''}`}
+          aria-pressed={trashView.value === cur.rootId}
+          onClick={() => (trashView.value = trashView.value === cur.rootId ? null : cur.rootId)}
+          data-testid="open-trash"
+        >
+          <span aria-hidden="true">🗑</span> Trash
+        </button>
+      )}
       <button class="add-root" onClick={onAdd} data-testid="add-root">
         + Add folder
       </button>

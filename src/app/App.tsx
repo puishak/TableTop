@@ -15,6 +15,10 @@ import { ContextMenu } from '../components/ContextMenu';
 import { LightboxHost } from '../components/Lightbox/LightboxHost';
 import { DialogHost } from '../components/Dialog';
 import './menus';
+import './fileOps';
+import { Toasts } from '../components/Toasts';
+import { TrashView } from '../components/TrashView';
+import { trashView } from '../state/trashView';
 import type { Loc } from '../providers/types';
 
 /** Overlays added by later milestones (viewer, lightbox, dialogs, toasts). */
@@ -102,7 +106,8 @@ export function App() {
         <p>Choose a folder in the sidebar.</p>
       </div>
     );
-  } else main = <FileList />;
+  } else if (trashView.value === cur.rootId) main = <TrashView rootId={cur.rootId} />;
+  else main = <FileList />;
 
   return (
     <div class="layout" data-testid="app-root">
@@ -114,6 +119,7 @@ export function App() {
       <LightboxHost />
       {overlays.map((o) => o())}
       <ContextMenu />
+      <Toasts />
       <DialogHost />
     </div>
   );

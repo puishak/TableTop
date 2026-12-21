@@ -65,7 +65,11 @@ export function Lightbox({
     root.current?.focus();
     // A double-click's mousedown may move focus to the list underneath after we mount: take it back.
     const t = setTimeout(() => {
-      if (!root.current?.contains(document.activeElement)) root.current?.focus();
+      const a = document.activeElement;
+      if (root.current?.contains(a)) return;
+      // Never take focus from a dialog or menu opened above the lightbox (rename, confirm).
+      if (a?.closest('[role="alertdialog"], [role="menu"]')) return;
+      root.current?.focus();
     }, 50);
     return () => clearTimeout(t);
   }, []);

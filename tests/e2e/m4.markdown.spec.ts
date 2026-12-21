@@ -307,7 +307,7 @@ test('MD-8: split mode keeps the preview roughly in step with the editor scroll'
   expect(consoleErrors).toEqual([]);
 });
 
-test('F-2: Ctrl+Alt+N creates Untitled.md (de-duplicated) and opens it in the editor; .txt via the dialog', async ({
+test('F-2: Ctrl+Alt+N creates Untitled.md (de-duplicated), renames inline, then opens it in the editor; .txt via the dialog', async ({
   context,
   extensionId,
   consoleErrors,
@@ -320,6 +320,14 @@ test('F-2: Ctrl+Alt+N creates Untitled.md (de-duplicated) and opens it in the ed
   const dlg = page.getByTestId('new-file-dialog');
   await expect(dlg).toBeVisible();
   await page.keyboard.press('Enter'); // default: Markdown
+  // Inline rename first (M5): the name is "Untitled.md" with only "Untitled" selected; Enter keeps it.
+  const input = page.getByTestId('rename-input');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Untitled.md');
+  expect(
+    await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]),
+  ).toEqual([0, 8]);
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('viewer-title')).toHaveText('Untitled.md');
   await expect(page.getByTestId('document-view')).toHaveAttribute('data-mode', 'edit');
   await expect(page.locator('.cm-content')).toBeFocused();
@@ -328,16 +336,23 @@ test('F-2: Ctrl+Alt+N creates Untitled.md (de-duplicated) and opens it in the ed
   await expect(page.getByTestId('dirty-indicator')).toHaveCount(0);
   await page.keyboard.press('Escape');
   expect(await readOpfs(page, 'notes/Untitled.md')).toBe('# New note');
+  // De-duplicated, and typing replaces the selected stem.
   await page.getByTestId('new-file').click();
   await expect(dlg).toBeVisible();
   await dlg.getByRole('button', { name: 'Markdown (.md)' }).click();
-  await expect(page.getByTestId('viewer-title')).toHaveText('Untitled (2).md');
+  await expect(input).toHaveValue('Untitled (2).md');
+  await page.keyboard.type('Second note');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('viewer-title')).toHaveText('Second note.md');
   await page.keyboard.press('Escape');
   await page.getByTestId('new-file').click();
   await dlg.getByRole('button', { name: 'Text (.txt)' }).click();
+  await expect(input).toHaveValue('Untitled.txt');
+  await page.keyboard.press('Escape'); // keeps the name
   await expect(page.getByTestId('viewer-title')).toHaveText('Untitled.txt');
   await page.keyboard.press('Escape');
   await expect(row(page, 'Untitled.txt')).toHaveAttribute('aria-selected', 'true');
+  await expect(row(page, 'Second note.md')).toHaveCount(1);
   expect(consoleErrors).toEqual([]);
 });
 

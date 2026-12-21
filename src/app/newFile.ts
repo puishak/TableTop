@@ -1,5 +1,5 @@
 // F-2: new text file (Ctrl+Alt+N or the toolbar): choose .md (default) or .txt, create "Untitled.md"
-// (de-duplicated) and open it in the editor. Inline rename before editing arrives with M5.
+// (de-duplicated), rename it inline (hook set by fileOps), then open it in the editor.
 import { provider } from './services';
 import { current, entries, refresh } from '../state/location';
 import { selectPath } from '../state/selection';
@@ -24,8 +24,8 @@ export async function createTextFile(ext: 'md' | 'txt'): Promise<string | null> 
   return path;
 }
 
-/** Hook for M5: rename inline first, then open the editor. */
-export const newFileHooks: { afterCreate?: (path: string) => Promise<void> } = {};
+/** Inline rename before the editor opens; resolves with the file's path afterwards. */
+export const newFileHooks: { afterCreate?: (path: string) => Promise<string> } = {};
 
 export async function newTextFile(): Promise<void> {
   const c = current.value;
@@ -44,16 +44,7 @@ export async function newTextFile(): Promise<void> {
   if (r.id !== 'md' && r.id !== 'txt') return;
   const path = await createTextFile(r.id);
   if (!path) return;
-  if (newFileHooks.afterCreate) await newFileHooks.afterCreate(path);
+  const finalPath = newFileHooks.afterCreate ? await newFileHooks.afterCreate(path) : path;
   nextDocMode.value = 'edit';
-  viewing.value = {
-    rootId: c.rootId,
-    path: newFileHooks.afterCreate ? await currentPathOf(path) : path,
-  };
-}
-
-/** After an inline rename the file may have a new name: the selection holds it. */
-async function currentPathOf(path: string): Promise<string> {
-  const { selectedEntries } = await import('../state/selection');
-  return selectedEntries.value[0]?.path ?? path;
+  viewing.value = { rootId: c.rootId, path: finalPath };
 }

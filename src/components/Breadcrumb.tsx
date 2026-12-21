@@ -7,6 +7,7 @@ import { rootById } from '../state/roots';
 import { normalize, segments } from '../lib/paths';
 import { provider } from '../app/services';
 import { focusList } from '../app/actions';
+import type { Loc } from '../providers/types';
 
 export function Breadcrumb() {
   const cur = current.value;
@@ -73,7 +74,11 @@ export function Breadcrumb() {
 
   return (
     <nav class="breadcrumb" aria-label="Breadcrumb" data-testid="breadcrumb" onDblClick={startEdit}>
-      <button class="crumb" onClick={() => void navigate({ rootId: cur.rootId, path: '' })}>
+      <button
+        class="crumb"
+        onClick={() => void navigate({ rootId: cur.rootId, path: '' })}
+        {...crumbProps({ rootId: cur.rootId, path: '' })}
+      >
         {rootName}
       </button>
       {segs.map((s, i) => (
@@ -87,6 +92,7 @@ export function Breadcrumb() {
             onClick={() =>
               void navigate({ rootId: cur.rootId, path: segs.slice(0, i + 1).join('/') })
             }
+            {...crumbProps({ rootId: cur.rootId, path: segs.slice(0, i + 1).join('/') })}
           >
             {s}
           </button>
@@ -102,6 +108,12 @@ export function Breadcrumb() {
       </button>
     </nav>
   );
+}
+
+/** Extra props per crumb (F-5: crumbs are drop targets). */
+let crumbProps: (loc: Loc) => Record<string, unknown> = () => ({});
+export function setCrumbProps(fn: (loc: Loc) => Record<string, unknown>): void {
+  crumbProps = fn;
 }
 
 /** Ctrl+L: switch the breadcrumb to its path input. */

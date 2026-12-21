@@ -7,11 +7,12 @@ Working memory for the M1–M7 run. Conventions are in [CLAUDE.md](../CLAUDE.md)
 - M1 (browsing and providers): done (`11b8116`).
 - M2 (open and view): done (`5ab978a`).
 - M3 (lightbox): done (`732ea86`).
-- M4 (Markdown and text editing): done. Gate green; see the M4 report.
-- **M5 (file operations): next.**
+- M4 (Markdown and text editing): done (`2efaa59`).
+- M5 (file operations): done. Gate green; see the M5 report.
+- **M6 (polish): next.**
 
 ## Next action
-Start M5: re-read CLAUDE.md, this file, plan.md §M5 and spec §6 (F-1, F-3…F-14) and M-9. First file: `src/ops/queue.ts`, then `copyMove.ts` on top of `provider.copy/move` (the engine is `src/providers/transfer.ts`). Hooks are already in place: `newFileHooks.afterCreate` (F-2 inline rename), `lightboxExtras.onKey` (M-9 Delete/F2), `setStatusOpsSlot` (progress), `addMenuItems` (context menu), `ask()` in `src/components/Dialog.tsx` (conflict and confirm dialogs).
+Start M6: re-read CLAUDE.md, this file, plan.md §M6 and spec B-10, B-11, B-14, M-8, §4. First file: `src/media/thumbs.ts` (queue at concurrency 4, `createImageBitmap` resize, LRU; unit-test the queue and LRU), then the grid view in FileList (settings.view already exists). Hooks already in place: `lightboxExtras.footer` (filmstrip), `settings.previewPane`/`filmstrip`/`theme`, Alt+Enter in FileList (properties). Sidebar gets favorites above the Trash button.
 
 ## Decision log
 - 2026-12-20: **The demo root is in E2E builds.** E2E runs against the built extension, but the spec wants dev-only code dropped from production. So the seeder is gated by `import.meta.env.DEV || import.meta.env.MODE === 'e2e'`. `test:e2e` builds with `vite build --mode e2e`, while `build` and `zip` stay production. A post-build check fails if a production `dist/` contains the seeder marker. Also logged in spec §15 (pending review).
@@ -43,6 +44,17 @@ Start M5: re-read CLAUDE.md, this file, plan.md §M5 and spec §6 (F-1, F-3…F-
 - 2026-12-21: **A shared promise-based `Dialog`** (`ask()`, alertdialog, focus trap, focus set before paint) for Save/Discard/Cancel, the external change and new file. M5 reuses it.
 - 2026-12-21: **Escape inside CodeMirror closes the viewer** unless a CodeMirror tooltip or panel is open. CodeMirror marks every Escape as handled, so `defaultPrevented` alone would trap the user.
 - 2026-12-21: **Reloading the same file keeps the old content on screen** until the new content arrives, so the editor keeps its mode after "Reload".
+
+- 2026-12-21: **The conflict dialog's default button (Enter) is "Keep both"**, the non-destructive choice. For a folder clash, Replace is labelled "Merge".
+- 2026-12-21: **Operations run one at a time** in a single queue. The status bar shows the running one (label, n/N, %), how many are queued, and a Cancel button. Errors become toasts that name the file and the reason.
+- 2026-12-21: **Duplicate (F-11) copies under the engine's "Keep both" name, then renames** to "name (copy).ext". §2.3's `copy()` has no target-name argument, and the types stay final.
+- 2026-12-21: **Trash batches** are `<root>/.local-explorer-trash/<ISO timestamp>/` with `.trashinfo.json` (`{version, deletedAt, items:[{name, originalPath, kind}]}`). Restore recreates missing parent folders and asks on a clash. "Skip" leaves the item in the trash. Deleting something already inside the trash folder (visible with hidden files shown) is a permanent delete with confirmation.
+- 2026-12-21: **The trash view replaces the file list** in the main area. It opens from the sidebar's "Trash" button for the current root and closes on navigation. It isn't a route, so it has no URL.
+- 2026-12-21: **Drag and drop:** internal drags carry a custom MIME type. Same root = move, Ctrl = copy. A drag from another app tab (whose items this tab can't see until the drop) is treated as cross-root, so it copies. Sidebar roots are not drop targets (cross-root within one tab uses Copy/Paste).
+- 2026-12-21: **OS drop** goes through `src/providers/dropped.ts` (only providers touch handles). It wraps handles from `getAsFileSystemHandle()` (folders too), or falls back to `getAsFile()` (files only), as plain readers. The ops importer rolls back everything it created on failure or cancel.
+- 2026-12-21: **Inline rename:** Enter commits; Esc cancels; blur commits a valid name and cancels an invalid one. The lightbox's F2 uses a dialog with the same validation (no list row there). Slow double-click is 600 ms.
+- 2026-12-21: **E2E failure injection** uses the dev/E2E hooks `failCopiesAfter(bytes)` and `forceMoveFallback(on)`, which set the provider's existing test hooks. They are compiled out of production with the other dev hooks.
+- 2026-12-21: **Dialogs are keyed per dialog**, not by stack depth, so the "Apply to all" checkbox never carries over from one dialog to the next.
 
 ## Known issues
 (none yet)
@@ -137,6 +149,31 @@ Done before this run; see commit `8186273`.
 - **Dev-server check:** opened notes/readme.md, Read → Edit → Split; no console errors.
 - **Deviations:** none beyond the decision log. Test-harness fixes: the 10k-folder E2E waits up to 30 s for the listing (it had been at the 5 s default and flaked under load; the §9 budgets are measured in M7). A polled OPFS read in MD-7 tolerates the NotFoundError from the save's file swap.
 
+### M5: file operations
+| Criterion | Result | Proof |
+|---|---|---|
+| F-1 Alt+N "New folder" (de-duplicated) in inline rename | PASS | `m5.fileops` "F-1…" |
+| F-2 Inline rename step for a new text file (deferred from M4) | PASS | `m4.markdown` "F-2…" (rename, then the editor opens) |
+| F-3 F2 / slow double-click rename; extension not preselected; invalid names, reserved names, trailing dot, collisions rejected inline | PASS | `m5.fileops` "F-3…"; unit `names` |
+| F-4 Ctrl+C/X/V, multi-select, cross-folder; cut items dimmed | PASS | `m5.fileops` "F-4/F-7…"; unit `ops` transferItems. Cross-root uses the same engine (contract "copy across roots") |
+| F-5 Drag to a folder or breadcrumb = move; Ctrl = copy; cross-root copies | PASS | `m5.fileops` "F-5/F-6…" (cross-root DnD from another tab: code path only, MANUAL-ONLY) |
+| F-6 Drop from the OS (handle API, getAsFile fallback) | PASS (fallback path) / MANUAL-ONLY (real OS drag) | `m5.fileops` "F-5/F-6…" (synthetic DataTransfer); unit `importDropped` |
+| F-7 Replace / Skip / Keep both + Apply to all; folder Replace merges | PASS | `m5.fileops` "F-4/F-7…"; unit `conflictResolver`, `transferItems` |
+| F-8 Delete → app trash with metadata, no confirmation, 8 s undo | PASS | `m5.fileops` "F-8/F-9/F-10…"; unit "app trash" |
+| F-9 Trash view: Restore, Delete permanently, Empty trash (confirmed) | PASS | same E2E test; unit "app trash" |
+| F-10 Shift+Delete: confirm ("cannot be undone", item count), permanent | PASS | same E2E test |
+| F-11 Ctrl+D "name (copy).ext" | PASS | `m5.fileops` "F-11/F-13…"; unit `duplicateItems` |
+| F-12 Save a copy (showSaveFilePicker) | MANUAL-ONLY | menu item since M2; the real picker cannot be driven by Playwright |
+| F-13 Copy relative path | PASS | `m5.fileops` "F-11/F-13…" |
+| F-14 No partial target on failure or cancel; source intact; move deletes only after the copy | PASS | `m5.fileops` "F-14…" (file move, folder copy, folder trash with injected faults); unit `ops` failure tests; contract fault cases on Memory and OPFS |
+| Operation queue with progress, cancel, result toast | PASS | unit "operation queue"; toasts asserted throughout `m5.fileops` |
+| M-9 Delete (trash, then advance) and F2 rename in the lightbox (deferred from M3) | PASS | `m5.fileops` "M-9…" |
+
+- **Tests:** unit 185 (13 files); contract on OPFS 108; E2E 43 (M0 2, M1 9, M2 8, M3 6, M4 10, M5 8).
+- **Bundle:** app.html initial JS 37.9 KB gzipped.
+- **Dev-server check:** delete → undo, Alt+N + rename, copy/paste with Keep both, trash view; no console errors.
+- **Deviations:** the M4 F-2 E2E test now includes the inline rename step (the spec's full F-2). The lightbox's 50 ms "take focus back" timer no longer takes focus from a dialog or menu above it; it had swallowed typing in the rename dialog.
+
 ## Manual checks for the user
 - [ ] B-1: "Add folder" opens the real directory picker; the granted root persists across a browser restart.
 - [ ] B-2: after a restart, a root shows a lock; Reconnect restores access; with "Allow on every visit" there is no prompt next time.
@@ -148,4 +185,8 @@ Done before this run; see commit `8186273`.
 - [ ] Fullscreen (F) in the lightbox, and Esc leaves fullscreen first.
 - [ ] Markdown: edit a real .md file, save, and confirm in another editor; edit the file outside Chrome while it is open, then Ctrl+S shows "Changed on disk".
 - [ ] Closing a tab with unsaved edits shows Chrome's "Leave site?" prompt.
+- [ ] F-6: drag files and a folder from Explorer/Nautilus into a folder; they copy in, and a clash shows the conflict dialog.
+- [ ] F-5 across roots: with two roots open in two TableTop tabs, drag an item from one tab onto a folder in the other; it copies.
+- [ ] F-12: "Save a copy…" from the context menu writes the file where you choose.
+- [ ] Trash on a real folder: `.local-explorer-trash` appears in the folder on disk; Restore puts files back; Empty trash removes it.
 - [ ] Browse a real folder with 1k+ files: the first rows appear quickly and scrolling is smooth (mid-range laptop).

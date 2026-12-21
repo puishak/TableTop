@@ -5,6 +5,7 @@ import { settings, updateSettings } from '../state/settings';
 import { Breadcrumb } from './Breadcrumb';
 import { FilterBox } from './FilterBox';
 import { newTextFile } from '../app/newFile';
+import { newFolder } from '../app/fileOps';
 
 export function Toolbar() {
   const cur = current.value;
@@ -47,6 +48,16 @@ export function Toolbar() {
         ⟳
       </button>
       <Breadcrumb />
+      <button
+        class="icon-btn"
+        aria-label="New folder"
+        title="New folder (Alt+N)"
+        disabled={!cur}
+        onClick={() => void newFolder()}
+        data-testid="new-folder"
+      >
+        ＋📁
+      </button>
       <button
         class="icon-btn"
         aria-label="New text file"
