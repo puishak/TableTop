@@ -3,14 +3,14 @@
 Working memory for the M1–M7 run. Conventions are in [CLAUDE.md](../CLAUDE.md). The plan is in [plan.md](plan.md).
 
 ## Status
-- M0: done (`8186273`).
-- M1 (browsing and providers): done (`11b8116`).
-- M2 (open and view): done (`5ab978a`).
-- M3 (lightbox): done (`732ea86`).
-- M4 (Markdown and text editing): done (`2efaa59`).
-- M5 (file operations): done (`dd12256`).
-- M6 (polish): done (`d2822fb`).
-- M7 (hardening): done (the commit "M7: hardening…", after `d2822fb`).
+- M0: done (`f630f02`).
+- M1 (browsing and providers): done (`18afa5f`).
+- M2 (open and view): done (`e93da69`).
+- M3 (lightbox): done (`0db3dd9`).
+- M4 (Markdown and text editing): done (`f4759d5`).
+- M5 (file operations): done (`dff05f7`).
+- M6 (polish): done (`6c0bf7b`).
+- M7 (hardening): done (the commit "M7: hardening…", after `6c0bf7b`).
 
 ## Next action
 All milestones done. Remaining: the user's review of the §15 rows marked "agent decision, pending review" and the Manual checks below.
@@ -81,7 +81,7 @@ All milestones done. Remaining: the user's review of the §15 rows marked "agent
 
 ## Milestone reports
 ### M0
-Done before this run; see commit `8186273`.
+Done before this run; see commit `f630f02`.
 
 ### M1: browsing and providers
 | Criterion | Result | Proof |

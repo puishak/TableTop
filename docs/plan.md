@@ -3,7 +3,7 @@
 How each milestone in [requirements.md](requirements.md) §12 gets built. The spec defines *what* to build; this file defines *how*. Current progress is in [progress.md](progress.md) (created in M1).
 
 ## Status
-- **M0 (scaffold):** done, commit `8186273`.
+- **M0 (scaffold):** done, commit `f630f02`.
 - **M1–M7:** not started. See progress.md once it exists.
 
 ## Standing decisions (approved 2026-12-20)
